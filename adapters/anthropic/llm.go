@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"iter"
+	"mime"
 	"strings"
 
 	"github.com/anthropics/anthropic-sdk-go"
@@ -392,20 +393,21 @@ func (m LLM) toolResultBlock(result proxias.LLMToolResult) anthropic.ContentBloc
 // document, text, or only its name when Claude cannot read its type.
 func (m LLM) fileBlocks(file proxias.File) []anthropic.ContentBlockParamUnion {
 	named := fmt.Sprintf("[file %s, %s]", file.Name, file.MediaType)
+	mediaType := normalMediaType(file.MediaType)
 	switch {
-	case isImage(file.MediaType):
+	case isImage(mediaType):
 		return []anthropic.ContentBlockParamUnion{
 			anthropic.NewTextBlock(named),
-			anthropic.NewImageBlockBase64(file.MediaType, base64.StdEncoding.EncodeToString(file.Content)),
+			anthropic.NewImageBlockBase64(mediaType, base64.StdEncoding.EncodeToString(file.Content)),
 		}
-	case file.MediaType == pdfMediaType:
+	case mediaType == pdfMediaType:
 		return []anthropic.ContentBlockParamUnion{
 			anthropic.NewTextBlock(named),
 			anthropic.NewDocumentBlock(anthropic.Base64PDFSourceParam{
 				Data: base64.StdEncoding.EncodeToString(file.Content),
 			}),
 		}
-	case isText(file.MediaType):
+	case isText(mediaType):
 		return []anthropic.ContentBlockParamUnion{anthropic.NewTextBlock(named + "\n" + string(file.Content))}
 	}
 	return []anthropic.ContentBlockParamUnion{
@@ -414,6 +416,20 @@ func (m LLM) fileBlocks(file proxias.File) []anthropic.ContentBlockParamUnion {
 }
 
 const pdfMediaType = "application/pdf"
+
+// normalMediaType is a media type as Claude names it: lowercase, without
+// parameters ("text/csv; charset=utf-8" is text/csv), and image/jpeg for
+// image/jpg.
+func normalMediaType(mediaType string) string {
+	parsed, _, err := mime.ParseMediaType(mediaType)
+	if err != nil {
+		return strings.ToLower(mediaType)
+	}
+	if parsed == "image/jpg" {
+		return "image/jpeg"
+	}
+	return parsed
+}
 
 // isImage tells whether a file of the media type is an image Claude sees.
 func isImage(mediaType string) bool {

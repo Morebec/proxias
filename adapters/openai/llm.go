@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"iter"
+	"mime"
 	"slices"
 	"strings"
 
@@ -262,7 +263,20 @@ func (m LLM) messages(conversation []proxias.LLMMessage) []openai.ChatCompletion
 		merged = append(merged, message)
 	}
 	params := make([]openai.ChatCompletionMessageParamUnion, 0, len(merged))
+	// resultFiles are the files of the tool results, in a user message after
+	// the last of them: a tool message holds only text, and the API takes no
+	// other message between the results of one turn's calls.
+	var resultFiles []openai.ChatCompletionContentPartUnionParam
+	flushResultFiles := func() {
+		if len(resultFiles) > 0 {
+			params = append(params, openai.UserMessage(resultFiles))
+			resultFiles = nil
+		}
+	}
 	for _, message := range merged {
+		if message.Role != proxias.LLMMessageRoleTool {
+			flushResultFiles()
+		}
 		if message.Role == proxias.LLMMessageRoleSystem {
 			var text []string
 			for _, part := range message.Parts {
@@ -353,9 +367,6 @@ func (m LLM) messages(conversation []proxias.LLMMessage) []openai.ChatCompletion
 			}
 			text, parts = nil, nil
 		}
-		// resultFiles are the files of the tool results, in a user message after
-		// them: a tool message holds only text.
-		var resultFiles []openai.ChatCompletionContentPartUnionParam
 		for _, part := range message.Parts {
 			switch {
 			case part.ToolResult != nil:
@@ -382,10 +393,8 @@ func (m LLM) messages(conversation []proxias.LLMMessage) []openai.ChatCompletion
 			}
 		}
 		flush()
-		if len(resultFiles) > 0 {
-			params = append(params, openai.UserMessage(resultFiles))
-		}
 	}
+	flushResultFiles()
 	return params
 }
 
@@ -393,22 +402,25 @@ func (m LLM) messages(conversation []proxias.LLMMessage) []openai.ChatCompletion
 // file, text, or only its name when the API takes no file of its type.
 func (m LLM) fileParts(file proxias.File) []openai.ChatCompletionContentPartUnionParam {
 	named := fmt.Sprintf("[file %s, %s]", file.Name, file.MediaType)
-	dataURL := "data:" + file.MediaType + ";base64," + base64.StdEncoding.EncodeToString(file.Content)
+	mediaType := normalMediaType(file.MediaType)
+	dataURL := func() string {
+		return "data:" + mediaType + ";base64," + base64.StdEncoding.EncodeToString(file.Content)
+	}
 	switch {
-	case isImage(file.MediaType):
+	case isImage(mediaType):
 		return []openai.ChatCompletionContentPartUnionParam{
 			openai.TextContentPart(named),
-			openai.ImageContentPart(openai.ChatCompletionContentPartImageImageURLParam{URL: dataURL}),
+			openai.ImageContentPart(openai.ChatCompletionContentPartImageImageURLParam{URL: dataURL()}),
 		}
-	case file.MediaType == pdfMediaType:
+	case mediaType == pdfMediaType:
 		return []openai.ChatCompletionContentPartUnionParam{
 			openai.TextContentPart(named),
 			openai.FileContentPart(openai.ChatCompletionContentPartFileFileParam{
-				FileData: openai.String(dataURL),
+				FileData: openai.String(dataURL()),
 				Filename: openai.String(file.Name),
 			}),
 		}
-	case isText(file.MediaType):
+	case isText(mediaType):
 		return []openai.ChatCompletionContentPartUnionParam{openai.TextContentPart(named + "\n" + string(file.Content))}
 	}
 	return []openai.ChatCompletionContentPartUnionParam{
@@ -417,6 +429,20 @@ func (m LLM) fileParts(file proxias.File) []openai.ChatCompletionContentPartUnio
 }
 
 const pdfMediaType = "application/pdf"
+
+// normalMediaType is a media type as the API names it: lowercase, without
+// parameters ("text/csv; charset=utf-8" is text/csv), and image/jpeg for
+// image/jpg.
+func normalMediaType(mediaType string) string {
+	parsed, _, err := mime.ParseMediaType(mediaType)
+	if err != nil {
+		return strings.ToLower(mediaType)
+	}
+	if parsed == "image/jpg" {
+		return "image/jpeg"
+	}
+	return parsed
+}
 
 // isImage tells whether a file of the media type is an image the API takes.
 func isImage(mediaType string) bool {

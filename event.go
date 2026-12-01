@@ -92,7 +92,8 @@ type Event struct {
 	Type        EventType
 	Source      EventSource
 	Payload     []byte
-	// Files is the files a message holds, nil for none.
+	// Files is the files a message holds, nil for none. A model reads the
+	// files of a user's or another agent's message only.
 	Files []File
 	Date  time.Time
 }

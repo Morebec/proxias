@@ -70,7 +70,7 @@ func TestLLMComplete(t *testing.T) {
 			when: proxias.LLMRequest{Messages: []proxias.LLMMessage{
 				{Role: proxias.LLMMessageRoleUser, Parts: []proxias.LLMPart{
 					{Text: "look"},
-					{File: &proxias.File{Name: "photo.png", MediaType: "image/png", Content: []byte("png")}},
+					{File: &proxias.File{Name: "photo.png", MediaType: "image/PNG", Content: []byte("png")}},
 					{File: &proxias.File{Name: "quote.pdf", MediaType: "application/pdf", Content: []byte("pdf")}},
 					{File: &proxias.File{Name: "notes.csv", MediaType: "text/csv", Content: []byte("a,b")}},
 					{File: &proxias.File{Name: "plan.docx", MediaType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", Content: []byte("docx")}},
@@ -80,7 +80,7 @@ func TestLLMComplete(t *testing.T) {
 			messages: `[
 				{"role":"user","content":[
 					{"type":"text","text":"look"},
-					{"type":"text","text":"[file photo.png, image/png]"},
+					{"type":"text","text":"[file photo.png, image/PNG]"},
 					{"type":"image","source":{"type":"base64","media_type":"image/png","data":"cG5n"}},
 					{"type":"text","text":"[file quote.pdf, application/pdf]"},
 					{"type":"document","source":{"type":"base64","media_type":"application/pdf","data":"cGRm"}},
