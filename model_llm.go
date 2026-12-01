@@ -246,7 +246,7 @@ func newLLMMessageFromActionResultEvent(e Event) LLMMessage {
 				ToolResult: &LLMToolResult{
 					CallID:  string(e.CausationID),
 					Content: e.Text(),
-					Files:   filesFrom(e.Files),
+					Files:   e.Files,
 				},
 			},
 		},
@@ -290,24 +290,11 @@ func newLLMMessageFromMessageEvent(currentAgentSource EventSource, e Event) LLMM
 
 // withFileParts returns the parts followed by one part per file. Only the
 // user's messages hold files: models read files only from the user.
-func withFileParts(parts []LLMPart, refs []FileRef) []LLMPart {
-	for _, file := range filesFrom(refs) {
-		parts = append(parts, LLMPart{File: &file})
+func withFileParts(parts []LLMPart, files []File) []LLMPart {
+	for i := range files {
+		parts = append(parts, LLMPart{File: &files[i]})
 	}
 	return parts
-}
-
-// filesFrom returns the files of the references, not read yet: a FileReader
-// reads them when the model is asked.
-func filesFrom(refs []FileRef) []File {
-	if len(refs) == 0 {
-		return nil
-	}
-	files := make([]File, 0, len(refs))
-	for _, ref := range refs {
-		files = append(files, File{FileRef: ref})
-	}
-	return files
 }
 
 // newLLMMessageFromUnknownEvent: an event of another type (a system's

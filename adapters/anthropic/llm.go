@@ -395,8 +395,6 @@ func (m LLM) fileBlocks(file proxias.File) []anthropic.ContentBlockParamUnion {
 	named := fmt.Sprintf("[file %s, %s]", file.Name, file.MediaType)
 	mediaType := normalMediaType(file.MediaType)
 	switch {
-	case file.Content == nil:
-		// Not read: lost since it was sent.
 	case isImage(mediaType):
 		return []anthropic.ContentBlockParamUnion{
 			anthropic.NewTextBlock(named),
