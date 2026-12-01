@@ -107,9 +107,6 @@ type FileRef struct {
 	ID        string
 	Name      string
 	MediaType string
-	// Size is the content's size in bytes, which a host weighs before showing
-	// a file, without reading it.
-	Size int64
 }
 
 // File is a file as a model reads it: its content, read when the model is
