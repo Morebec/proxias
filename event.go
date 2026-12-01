@@ -92,18 +92,29 @@ type Event struct {
 	Type        EventType
 	Source      EventSource
 	Payload     []byte
-	// Files is the files a message holds, nil for none. A model reads the
-	// files of a user's or another agent's message only.
-	Files []File
+	// Files is the files a message or an action result holds, by reference,
+	// nil for none. A model reads the files of a user's or another agent's
+	// message only, read when it is asked (NewFileReadingLLM).
+	Files []FileRef
 	Date  time.Time
 }
 
-// File is a file a message holds: a picture, a document... What a model reads
-// of it is its adapter's choice, by its media type.
-type File struct {
+// FileRef is a file an event holds: a picture, a document... Events hold
+// references only, never a file's content, which would grow every log of
+// events; the host keeps the content, and its FileReader reads it.
+type FileRef struct {
+	// ID is the host's name of the file, which its FileReader reads.
+	ID        string
 	Name      string
 	MediaType string
-	Content   []byte
+}
+
+// File is a file as a model reads it: its content, read when the model is
+// asked, nil when it could not be read. What a model reads of it is its
+// adapter's choice, by its media type.
+type File struct {
+	FileRef
+	Content []byte
 }
 
 // NewEvent returns an event of a new ID, dated now.
@@ -118,7 +129,7 @@ func NewEvent(t EventType, source EventSource, payload []byte) Event {
 }
 
 // NewMessageEvent returns a message of the source, holding the files.
-func NewMessageEvent(source EventSource, text string, files ...File) Event {
+func NewMessageEvent(source EventSource, text string, files ...FileRef) Event {
 	e := NewEvent(EventTypeMessage, source, []byte(text))
 	if len(files) > 0 {
 		e.Files = files

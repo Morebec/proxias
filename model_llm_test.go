@@ -33,13 +33,13 @@ func TestNewLLMMessage(t *testing.T) {
 			given: proxias.NewMessageEvent(
 				proxias.NewUserSource("john"),
 				"look",
-				proxias.File{Name: "photo.png", MediaType: "image/png", Content: []byte("png")},
+				proxias.FileRef{ID: "f1", Name: "photo.png", MediaType: "image/png"},
 			),
 			then: proxias.LLMMessage{
 				Role: proxias.LLMMessageRoleUser,
 				Parts: []proxias.LLMPart{
 					{Text: "look"},
-					{File: &proxias.File{Name: "photo.png", MediaType: "image/png", Content: []byte("png")}},
+					{File: &proxias.File{FileRef: proxias.FileRef{ID: "f1", Name: "photo.png", MediaType: "image/png"}}},
 				},
 			},
 		},
@@ -148,7 +148,7 @@ func TestNewLLMMessage(t *testing.T) {
 				Source:      proxias.NewSystemSource("actions"),
 				CausationID: "toolu_1",
 				Payload:     []byte(`{"status":"completed"}`),
-				Files:       []proxias.File{{Name: "photo.png", MediaType: "image/png", Content: []byte("png")}},
+				Files:       []proxias.FileRef{{ID: "f1", Name: "photo.png", MediaType: "image/png"}},
 			},
 			then: proxias.LLMMessage{
 				Role: proxias.LLMMessageRoleTool,
@@ -157,7 +157,7 @@ func TestNewLLMMessage(t *testing.T) {
 						ToolResult: &proxias.LLMToolResult{
 							CallID:  "toolu_1",
 							Content: `{"status":"completed"}`,
-							Files:   []proxias.File{{Name: "photo.png", MediaType: "image/png", Content: []byte("png")}},
+							Files:   []proxias.File{{FileRef: proxias.FileRef{ID: "f1", Name: "photo.png", MediaType: "image/png"}}},
 						},
 					},
 				},

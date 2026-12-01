@@ -407,6 +407,8 @@ func (m LLM) fileParts(file proxias.File) []openai.ChatCompletionContentPartUnio
 		return "data:" + mediaType + ";base64," + base64.StdEncoding.EncodeToString(file.Content)
 	}
 	switch {
+	case file.Content == nil:
+		// Not read: lost since it was sent.
 	case isImage(mediaType):
 		return []openai.ChatCompletionContentPartUnionParam{
 			openai.TextContentPart(named),

@@ -83,31 +83,31 @@ func TestNewMessageEvent(t *testing.T) {
 
 func TestNewMessageEventWithFiles(t *testing.T) {
 	// Given
-	photo := proxias.File{Name: "photo.png", MediaType: "image/png", Content: []byte("png")}
+	photo := proxias.FileRef{ID: "f1", Name: "photo.png", MediaType: "image/png"}
 
 	// When
 	e := proxias.NewMessageEvent(proxias.NewUserSource("john"), "look", photo)
 
 	// Then
 	assert.Equal(t, "look", e.Text())
-	assert.Equal(t, []proxias.File{photo}, e.Files)
+	assert.Equal(t, []proxias.FileRef{photo}, e.Files)
 }
 
 func TestNewActionExecutionResultEventWithFiles(t *testing.T) {
 	// Given
-	photo := proxias.File{Name: "photo.png", MediaType: "image/png", Content: []byte("png")}
+	photo := proxias.FileRef{ID: "f1", Name: "photo.png", MediaType: "image/png"}
 
 	// When
 	e, err := proxias.NewActionExecutionResultEvent(proxias.NewSystemSource("actions"), proxias.ActionExecutionResult{
 		ActionID: "read_file",
 		Status:   "completed",
-		Files:    []proxias.File{photo},
+		Files:    []proxias.FileRef{photo},
 	})
 
 	// Then
 	require.NoError(t, err)
 	assert.JSONEq(t, `{"action_id":"read_file","status":"completed"}`, e.Text())
-	assert.Equal(t, []proxias.File{photo}, e.Files)
+	assert.Equal(t, []proxias.FileRef{photo}, e.Files)
 }
 
 func TestNewActionEvents(t *testing.T) {
