@@ -400,7 +400,10 @@ func (m LLM) messages(conversation []proxias.LLMMessage) []openai.ChatCompletion
 }
 
 // newFileParts returns a file as the model reads it, after its name: an image, a PDF
-// file, text, or only its name when the API takes no file of its type.
+// file, text, or only its name when the API cannot take it (its type, or a
+// size over the API's limits, which would fail every request of the session).
+// The adapter is the one authority on what the model can open: a host sends
+// any file.
 func newFileParts(file proxias.File) []openai.ChatCompletionContentPartUnionParam {
 	named := fmt.Sprintf("[file %s, %s]", file.Name, file.MediaType)
 	mediaType := sanitizeMediaType(file.MediaType)
@@ -408,12 +411,12 @@ func newFileParts(file proxias.File) []openai.ChatCompletionContentPartUnionPara
 		return "data:" + mediaType + ";base64," + base64.StdEncoding.EncodeToString(file.Content)
 	}
 	switch {
-	case isImage(mediaType):
+	case isImage(mediaType) && len(file.Content) <= maxImageSize:
 		return []openai.ChatCompletionContentPartUnionParam{
 			openai.TextContentPart(named),
 			openai.ImageContentPart(openai.ChatCompletionContentPartImageImageURLParam{URL: dataURL()}),
 		}
-	case mediaType == pdfMediaType:
+	case mediaType == pdfMediaType && len(file.Content) <= maxDocumentSize:
 		return []openai.ChatCompletionContentPartUnionParam{
 			openai.TextContentPart(named),
 			openai.FileContentPart(openai.ChatCompletionContentPartFileFileParam{
@@ -430,6 +433,13 @@ func newFileParts(file proxias.File) []openai.ChatCompletionContentPartUnionPara
 }
 
 const pdfMediaType = "application/pdf"
+
+// maxImageSize and maxDocumentSize are the largest image and PDF the chat
+// completions API takes: an image's limit, and the files' of a request.
+const (
+	maxImageSize    = 20_000_000 // 20 MB
+	maxDocumentSize = 32_000_000 // 32 MB
+)
 
 // sanitizeMediaType returns a media type as the API names it: lowercase, without
 // parameters ("text/csv; charset=utf-8" is text/csv), and image/jpeg for
