@@ -652,6 +652,76 @@ func TestLLMComplete(t *testing.T) {
 				{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_1","content":[{"type":"text","text":"sent"}],"is_error":false}]}
 			]`,
 		},
+		{
+			name:   "GIVEN the search blocks of an earlier answer, and no action deferred now THEN they are left out: Claude has no search",
+			status: http.StatusOK,
+			answer: `{"id":"m","type":"message","role":"assistant","model":"m","stop_reason":"end_turn","usage":{},"content":[{"type":"text","text":"Sent."}]}`,
+			when: proxias.LLMRequest{
+				Tools: []proxias.ActionDescriptor{{ID: "send_email"}},
+				Messages: []proxias.LLMMessage{
+					{
+						Role:  proxias.LLMMessageRoleUser,
+						Parts: []proxias.LLMPart{{Text: "email Bob"}},
+					},
+					{
+						Role: proxias.LLMMessageRoleAssistant,
+						Parts: []proxias.LLMPart{
+							{Opaque: json.RawMessage(`{"type":"server_tool_use","id":"srvtoolu_1","name":"tool_search_tool_regex","input":{"pattern":"^send_email$"}}`)},
+							{Opaque: json.RawMessage(`{"type":"tool_search_tool_result","tool_use_id":"srvtoolu_1","content":{"type":"tool_search_tool_search_result","tool_references":[{"type":"tool_reference","tool_name":"send_email"}]}}`)},
+							{ToolCall: &proxias.LLMToolCall{ID: "toolu_1", Name: "send_email"}},
+						},
+					},
+					{
+						Role:  proxias.LLMMessageRoleTool,
+						Parts: []proxias.LLMPart{{ToolResult: &proxias.LLMToolResult{CallID: "toolu_1", Content: "sent"}}},
+					},
+				},
+			},
+			then: []proxias.LLMChunk{
+				{Text: "Sent."},
+				{StopReason: proxias.StopReasonEndTurn},
+			},
+			messages: `[
+				{"role":"user","content":[{"type":"text","text":"email Bob"}]},
+				{"role":"assistant","content":[{"type":"tool_use","id":"toolu_1","name":"send_email","input":{}}]},
+				{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_1","content":[{"type":"text","text":"sent"}],"is_error":false}]}
+			]`,
+		},
+		{
+			name:   "GIVEN the search blocks of an earlier answer, and the action it loaded no longer deferred THEN they are left out",
+			status: http.StatusOK,
+			answer: `{"id":"m","type":"message","role":"assistant","model":"m","stop_reason":"end_turn","usage":{},"content":[{"type":"text","text":"Sent."}]}`,
+			when: proxias.LLMRequest{
+				Tools: []proxias.ActionDescriptor{{ID: "send_email"}, {ID: "send_sms", Deferred: true}},
+				Messages: []proxias.LLMMessage{
+					{
+						Role:  proxias.LLMMessageRoleUser,
+						Parts: []proxias.LLMPart{{Text: "email Bob"}},
+					},
+					{
+						Role: proxias.LLMMessageRoleAssistant,
+						Parts: []proxias.LLMPart{
+							{Opaque: json.RawMessage(`{"type":"server_tool_use","id":"srvtoolu_1","name":"tool_search_tool_regex","input":{"pattern":"^send_email$"}}`)},
+							{Opaque: json.RawMessage(`{"type":"tool_search_tool_result","tool_use_id":"srvtoolu_1","content":{"type":"tool_search_tool_search_result","tool_references":[{"type":"tool_reference","tool_name":"send_email"}]}}`)},
+							{ToolCall: &proxias.LLMToolCall{ID: "toolu_1", Name: "send_email"}},
+						},
+					},
+					{
+						Role:  proxias.LLMMessageRoleTool,
+						Parts: []proxias.LLMPart{{ToolResult: &proxias.LLMToolResult{CallID: "toolu_1", Content: "sent"}}},
+					},
+				},
+			},
+			then: []proxias.LLMChunk{
+				{Text: "Sent."},
+				{StopReason: proxias.StopReasonEndTurn},
+			},
+			messages: `[
+				{"role":"user","content":[{"type":"text","text":"email Bob"}]},
+				{"role":"assistant","content":[{"type":"tool_use","id":"toolu_1","name":"send_email","input":{}}]},
+				{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_1","content":[{"type":"text","text":"sent"}],"is_error":false}]}
+			]`,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -684,6 +754,96 @@ func TestLLMComplete(t *testing.T) {
 				tools, _ := json.Marshal(request["tools"])
 				assert.JSONEq(t, tt.tools, string(tools))
 			}
+		})
+	}
+}
+
+// mockClaudeAnswering is a Messages API that answers the bodies in turn, and
+// records the requests it was sent.
+func mockClaudeAnswering(t *testing.T, requests *[]map[string]any, answers ...string) anthropicsdk.Client {
+	t.Helper()
+	server := httptest.NewServer(
+		http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var request map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&request)
+			*requests = append(*requests, request)
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(answers[min(len(*requests), len(answers))-1]))
+		}),
+	)
+	t.Cleanup(server.Close)
+	return anthropicsdk.NewClient(option.WithBaseURL(server.URL), option.WithAPIKey("test"), option.WithMaxRetries(0))
+}
+
+func TestLLMCompletePauseTurn(t *testing.T) {
+	paused := `{"id":"m","type":"message","role":"assistant","model":"m","stop_reason":"pause_turn","usage":{},"content":[` +
+		`{"type":"server_tool_use","id":"srvtoolu_1","name":"tool_search_tool_regex","input":{"pattern":"^send_email$"}}]}`
+	called := `{"id":"m","type":"message","role":"assistant","model":"m","stop_reason":"tool_use","usage":{},"content":[` +
+		`{"type":"tool_use","id":"toolu_1","name":"send_email","input":{}}]}`
+	searched := proxias.LLMChunk{
+		Opaque: json.RawMessage(`{"id":"srvtoolu_1","input":{"pattern":"^send_email$"},"name":"tool_search_tool_regex","type":"server_tool_use"}`),
+	}
+	type expect struct {
+		chunks   []proxias.LLMChunk
+		requests int
+		// messages are the messages of the last request.
+		messages string
+	}
+	tests := []struct {
+		name    string
+		answers []string
+		then    expect
+	}{
+		{
+			name:    "canonical",
+			answers: []string{paused, called},
+			then: expect{
+				chunks: []proxias.LLMChunk{
+					searched,
+					{ToolCall: &proxias.LLMToolCall{ID: "toolu_1", Name: "send_email", Input: map[string]any{}}},
+				},
+				requests: 2,
+				messages: `[
+					{"role":"user","content":[{"type":"text","text":"email Bob"}]},
+					{"role":"assistant","content":[{"type":"server_tool_use","id":"srvtoolu_1","name":"tool_search_tool_regex","input":{"pattern":"^send_email$"}}]}
+				]`,
+			},
+		},
+		{
+			name:    "GIVEN Claude pauses again and again THEN it is asked at most three times, and the answer is cut",
+			answers: []string{paused},
+			then: expect{
+				chunks:   []proxias.LLMChunk{searched, searched, searched, {StopReason: proxias.StopReasonLength}},
+				requests: 3,
+				messages: `[
+					{"role":"user","content":[{"type":"text","text":"email Bob"}]},
+					{"role":"assistant","content":[
+						{"type":"server_tool_use","id":"srvtoolu_1","name":"tool_search_tool_regex","input":{"pattern":"^send_email$"}},
+						{"type":"server_tool_use","id":"srvtoolu_1","name":"tool_search_tool_regex","input":{"pattern":"^send_email$"}}
+					]}
+				]`,
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var requests []map[string]any
+			llm := anthropic.NewLLM(mockClaudeAnswering(t, &requests, tt.answers...), "m")
+			llm.Buffered = true
+
+			var chunks []proxias.LLMChunk
+			for c, err := range llm.Complete(context.Background(), proxias.LLMRequest{
+				Messages: []proxias.LLMMessage{{Role: proxias.LLMMessageRoleUser, Parts: []proxias.LLMPart{{Text: "email Bob"}}}},
+				Tools:    []proxias.ActionDescriptor{{ID: "send_email", Deferred: true}},
+			}) {
+				require.NoError(t, err)
+				chunks = append(chunks, c)
+			}
+
+			assert.Equal(t, tt.then.chunks, chunks)
+			require.Len(t, requests, tt.then.requests)
+			messages, _ := json.Marshal(requests[len(requests)-1]["messages"])
+			assert.JSONEq(t, tt.then.messages, string(messages))
 		})
 	}
 }
