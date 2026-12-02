@@ -278,20 +278,20 @@ func newLLMMessageFromMessageEvent(currentAgentSource EventSource, e Event) LLMM
 	if e.HasSourceType(EventSourceTypeUser) {
 		return LLMMessage{
 			Role:  LLMMessageRoleUser,
-			Parts: withFileParts([]LLMPart{{Text: e.Text()}}, e.Files),
+			Parts: addFilesToParts([]LLMPart{{Text: e.Text()}}, e.Files),
 		}
 	}
 
 	return LLMMessage{
 		Role:  LLMMessageRoleUser,
-		Parts: withFileParts([]LLMPart{{Text: externalTextPayload(e)}}, e.Files),
+		Parts: addFilesToParts([]LLMPart{{Text: externalTextPayload(e)}}, e.Files),
 	}
 }
 
-// withFileParts returns the parts followed by one part per file. Only the
+// addFilesToParts returns the parts followed by one part per file. Only the
 // messages the model reads as the user's (a user's or another agent's) hold
 // files: models read files only from the user.
-func withFileParts(parts []LLMPart, files []File) []LLMPart {
+func addFilesToParts(parts []LLMPart, files []File) []LLMPart {
 	for i := range files {
 		parts = append(parts, LLMPart{File: &files[i]})
 	}

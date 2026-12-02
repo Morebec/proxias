@@ -378,7 +378,7 @@ func (m LLM) messages(conversation []proxias.LLMMessage) []openai.ChatCompletion
 						fmt.Sprintf("[files of the result of %s]", part.ToolResult.CallID)))
 				}
 				for _, file := range part.ToolResult.Files {
-					resultFiles = append(resultFiles, m.fileParts(file)...)
+					resultFiles = append(resultFiles, newFileParts(file)...)
 				}
 			case part.File != nil:
 				if len(parts) == 0 {
@@ -386,7 +386,7 @@ func (m LLM) messages(conversation []proxias.LLMMessage) []openai.ChatCompletion
 						parts = append(parts, openai.TextContentPart(t))
 					}
 				}
-				parts = append(parts, m.fileParts(*part.File)...)
+				parts = append(parts, newFileParts(*part.File)...)
 			case part.Text != "" && len(parts) > 0:
 				parts = append(parts, openai.TextContentPart(part.Text))
 			case part.Text != "":
@@ -399,11 +399,11 @@ func (m LLM) messages(conversation []proxias.LLMMessage) []openai.ChatCompletion
 	return params
 }
 
-// fileParts is a file as the model reads it, after its name: an image, a PDF
+// newFileParts returns a file as the model reads it, after its name: an image, a PDF
 // file, text, or only its name when the API takes no file of its type.
-func (m LLM) fileParts(file proxias.File) []openai.ChatCompletionContentPartUnionParam {
+func newFileParts(file proxias.File) []openai.ChatCompletionContentPartUnionParam {
 	named := fmt.Sprintf("[file %s, %s]", file.Name, file.MediaType)
-	mediaType := normalMediaType(file.MediaType)
+	mediaType := sanitizeMediaType(file.MediaType)
 	dataURL := func() string {
 		return "data:" + mediaType + ";base64," + base64.StdEncoding.EncodeToString(file.Content)
 	}
@@ -431,10 +431,10 @@ func (m LLM) fileParts(file proxias.File) []openai.ChatCompletionContentPartUnio
 
 const pdfMediaType = "application/pdf"
 
-// normalMediaType is a media type as the API names it: lowercase, without
+// sanitizeMediaType returns a media type as the API names it: lowercase, without
 // parameters ("text/csv; charset=utf-8" is text/csv), and image/jpeg for
 // image/jpg.
-func normalMediaType(mediaType string) string {
+func sanitizeMediaType(mediaType string) string {
 	parsed, _, err := mime.ParseMediaType(mediaType)
 	if err != nil {
 		return strings.ToLower(mediaType)

@@ -349,9 +349,9 @@ func (m LLM) mapMessages(conversation []proxias.LLMMessage, hasTools bool) []ant
 					// The API refuses a tool_result block without tools.
 					continue
 				}
-				add(role, m.toolResultBlock(*part.ToolResult))
+				add(role, newToolResultBlock(*part.ToolResult))
 			case part.File != nil:
-				for _, block := range m.fileBlocks(*part.File) {
+				for _, block := range newFileBlocks(*part.File) {
 					add(role, block)
 				}
 			case part.Text != "" && message.Role == proxias.LLMMessageRoleSystem:
@@ -370,11 +370,11 @@ func (m LLM) mapMessages(conversation []proxias.LLMMessage, hasTools bool) []ant
 	return params
 }
 
-// toolResultBlock is a tool's result: its text, then its files.
-func (m LLM) toolResultBlock(result proxias.LLMToolResult) anthropic.ContentBlockParamUnion {
+// newToolResultBlock returns a tool's result: its text, then its files.
+func newToolResultBlock(result proxias.LLMToolResult) anthropic.ContentBlockParamUnion {
 	block := anthropic.NewToolResultBlock(result.CallID, result.Content, false)
 	for _, file := range result.Files {
-		for _, fileBlock := range m.fileBlocks(file) {
+		for _, fileBlock := range newFileBlocks(file) {
 			var content anthropic.ToolResultBlockParamContentUnion
 			switch {
 			case fileBlock.OfImage != nil:
@@ -390,11 +390,11 @@ func (m LLM) toolResultBlock(result proxias.LLMToolResult) anthropic.ContentBloc
 	return block
 }
 
-// fileBlocks is a file as Claude reads it, after its name: an image, a PDF
+// newFileBlocks returns a file as Claude reads it, after its name: an image, a PDF
 // document, text, or only its name when Claude cannot read its type.
-func (m LLM) fileBlocks(file proxias.File) []anthropic.ContentBlockParamUnion {
+func newFileBlocks(file proxias.File) []anthropic.ContentBlockParamUnion {
 	named := fmt.Sprintf("[file %s, %s]", file.Name, file.MediaType)
-	mediaType := normalMediaType(file.MediaType)
+	mediaType := sanitizeMediaType(file.MediaType)
 	switch {
 	case isImage(mediaType) && base64.StdEncoding.EncodedLen(len(file.Content)) <= maxImageSize:
 		return []anthropic.ContentBlockParamUnion{
@@ -422,10 +422,10 @@ const pdfMediaType = "application/pdf"
 // one would fail every request of the session.
 const maxImageSize = 5 << 20 // 5 MiB
 
-// normalMediaType is a media type as Claude names it: lowercase, without
+// sanitizeMediaType returns a media type as Claude names it: lowercase, without
 // parameters ("text/csv; charset=utf-8" is text/csv), and image/jpeg for
 // image/jpg.
-func normalMediaType(mediaType string) string {
+func sanitizeMediaType(mediaType string) string {
 	parsed, _, err := mime.ParseMediaType(mediaType)
 	if err != nil {
 		return strings.ToLower(mediaType)
