@@ -134,7 +134,10 @@ func (m LLM) markCachePoints(params *anthropic.MessageNewParams) {
 	instructions := anthropic.NewCacheControlEphemeralParam()
 	instructions.TTL = m.InstructionsTTL
 	if len(params.Tools) > 0 {
-		params.Tools[len(params.Tools)-1].OfTool.CacheControl = instructions
+		// Every kind of tool carries a cache_control, not only a custom one.
+		if cacheControl := params.Tools[len(params.Tools)-1].GetCacheControl(); cacheControl != nil {
+			*cacheControl = instructions
+		}
 	}
 	if len(params.System) > 0 {
 		params.System[len(params.System)-1].CacheControl = instructions
