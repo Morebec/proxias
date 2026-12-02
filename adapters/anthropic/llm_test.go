@@ -601,8 +601,8 @@ func TestLLMComplete(t *testing.T) {
 				},
 			},
 			then: []proxias.LLMChunk{
-				{Opaque: json.RawMessage(`{"id":"srvtoolu_1","input":{"pattern":"^send_email$"},"name":"tool_search_tool_regex","type":"server_tool_use"}`)},
-				{Opaque: json.RawMessage(`{"content":{"tool_references":[{"tool_name":"send_email","type":"tool_reference"}],"type":"tool_search_tool_search_result"},"tool_use_id":"srvtoolu_1","type":"tool_search_tool_result"}`)},
+				{Opaque: json.RawMessage(`{"anthropic_block":{"id":"srvtoolu_1","input":{"pattern":"^send_email$"},"name":"tool_search_tool_regex","type":"server_tool_use"}}`)},
+				{Opaque: json.RawMessage(`{"anthropic_block":{"content":{"tool_references":[{"tool_name":"send_email","type":"tool_reference"}],"type":"tool_search_tool_search_result"},"tool_use_id":"srvtoolu_1","type":"tool_search_tool_result"}}`)},
 				{
 					ToolCall: &proxias.LLMToolCall{
 						ID:    "toolu_1",
@@ -627,8 +627,8 @@ func TestLLMComplete(t *testing.T) {
 					{
 						Role: proxias.LLMMessageRoleAssistant,
 						Parts: []proxias.LLMPart{
-							{Opaque: json.RawMessage(`{"type":"server_tool_use","id":"srvtoolu_1","name":"tool_search_tool_regex","input":{"pattern":"^send_email$"}}`)},
-							{Opaque: json.RawMessage(`{"type":"tool_search_tool_result","tool_use_id":"srvtoolu_1","content":{"type":"tool_search_tool_search_result","tool_references":[{"type":"tool_reference","tool_name":"send_email"}]}}`)},
+							{Opaque: json.RawMessage(`{"anthropic_block":{"type":"server_tool_use","id":"srvtoolu_1","name":"tool_search_tool_regex","input":{"pattern":"^send_email$"}}}`)},
+							{Opaque: json.RawMessage(`{"anthropic_block":{"type":"tool_search_tool_result","tool_use_id":"srvtoolu_1","content":{"type":"tool_search_tool_search_result","tool_references":[{"type":"tool_reference","tool_name":"send_email"}]}}}`)},
 							{ToolCall: &proxias.LLMToolCall{ID: "toolu_1", Name: "send_email"}},
 						},
 					},
@@ -666,8 +666,8 @@ func TestLLMComplete(t *testing.T) {
 					{
 						Role: proxias.LLMMessageRoleAssistant,
 						Parts: []proxias.LLMPart{
-							{Opaque: json.RawMessage(`{"type":"server_tool_use","id":"srvtoolu_1","name":"tool_search_tool_regex","input":{"pattern":"^send_email$"}}`)},
-							{Opaque: json.RawMessage(`{"type":"tool_search_tool_result","tool_use_id":"srvtoolu_1","content":{"type":"tool_search_tool_search_result","tool_references":[{"type":"tool_reference","tool_name":"send_email"}]}}`)},
+							{Opaque: json.RawMessage(`{"anthropic_block":{"type":"server_tool_use","id":"srvtoolu_1","name":"tool_search_tool_regex","input":{"pattern":"^send_email$"}}}`)},
+							{Opaque: json.RawMessage(`{"anthropic_block":{"type":"tool_search_tool_result","tool_use_id":"srvtoolu_1","content":{"type":"tool_search_tool_search_result","tool_references":[{"type":"tool_reference","tool_name":"send_email"}]}}}`)},
 							{ToolCall: &proxias.LLMToolCall{ID: "toolu_1", Name: "send_email"}},
 						},
 					},
@@ -701,8 +701,8 @@ func TestLLMComplete(t *testing.T) {
 					{
 						Role: proxias.LLMMessageRoleAssistant,
 						Parts: []proxias.LLMPart{
-							{Opaque: json.RawMessage(`{"type":"server_tool_use","id":"srvtoolu_1","name":"tool_search_tool_regex","input":{"pattern":"^send_email$"}}`)},
-							{Opaque: json.RawMessage(`{"type":"tool_search_tool_result","tool_use_id":"srvtoolu_1","content":{"type":"tool_search_tool_search_result","tool_references":[{"type":"tool_reference","tool_name":"send_email"}]}}`)},
+							{Opaque: json.RawMessage(`{"anthropic_block":{"type":"server_tool_use","id":"srvtoolu_1","name":"tool_search_tool_regex","input":{"pattern":"^send_email$"}}}`)},
+							{Opaque: json.RawMessage(`{"anthropic_block":{"type":"tool_search_tool_result","tool_use_id":"srvtoolu_1","content":{"type":"tool_search_tool_search_result","tool_references":[{"type":"tool_reference","tool_name":"send_email"}]}}}`)},
 							{ToolCall: &proxias.LLMToolCall{ID: "toolu_1", Name: "send_email"}},
 						},
 					},
@@ -781,7 +781,7 @@ func TestLLMCompletePauseTurn(t *testing.T) {
 	called := `{"id":"m","type":"message","role":"assistant","model":"m","stop_reason":"tool_use","usage":{},"content":[` +
 		`{"type":"tool_use","id":"toolu_1","name":"send_email","input":{}}]}`
 	searched := proxias.LLMChunk{
-		Opaque: json.RawMessage(`{"id":"srvtoolu_1","input":{"pattern":"^send_email$"},"name":"tool_search_tool_regex","type":"server_tool_use"}`),
+		Opaque: json.RawMessage(`{"anthropic_block":{"id":"srvtoolu_1","input":{"pattern":"^send_email$"},"name":"tool_search_tool_regex","type":"server_tool_use"}}`),
 	}
 	type expect struct {
 		chunks   []proxias.LLMChunk

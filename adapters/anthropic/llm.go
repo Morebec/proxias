@@ -237,6 +237,21 @@ func searchable(actions []proxias.ActionDescriptor) map[string]bool {
 	return names
 }
 
+// opaqueClaudeBlock is the key of an opaque block that holds one of Claude's
+// blocks: an opaque block without it is another adapter's.
+const opaqueClaudeBlock = "anthropic_block"
+
+// claudeBlockFrom is the Claude block an opaque block holds, and false for
+// another adapter's block.
+func claudeBlockFrom(opaque json.RawMessage) (json.RawMessage, bool) {
+	var wrapped map[string]json.RawMessage
+	if err := json.Unmarshal(opaque, &wrapped); err != nil {
+		return nil, false
+	}
+	block, ok := wrapped[opaqueClaudeBlock]
+	return block, ok
+}
+
 // searchBlock is what the adapter reads of a tool search block: the search it
 // belongs to, and the actions it loaded.
 type searchBlock struct {
@@ -253,7 +268,8 @@ type searchBlock struct {
 // or its result's.
 func searchIDOf(opaque json.RawMessage) string {
 	var block searchBlock
-	_ = json.Unmarshal(opaque, &block) // another adapter's block has none
+	raw, _ := claudeBlockFrom(opaque)
+	_ = json.Unmarshal(raw, &block) // another adapter's block has none
 	return cmp.Or(block.ToolUseID, block.ID)
 }
 
@@ -266,8 +282,12 @@ func staleSearches(conversation []proxias.LLMMessage, searchable map[string]bool
 			if len(part.Opaque) == 0 {
 				continue
 			}
+			raw, ok := claudeBlockFrom(part.Opaque)
+			if !ok {
+				continue
+			}
 			var block searchBlock
-			if err := json.Unmarshal(part.Opaque, &block); err != nil {
+			if err := json.Unmarshal(raw, &block); err != nil {
 				continue
 			}
 			for _, reference := range block.Content.ToolReferences {
@@ -411,7 +431,7 @@ func (m LLM) chunkOf(block anthropic.ContentBlockUnion) (proxias.LLMChunk, bool,
 		chunk.Text = b.Text
 	case anthropic.ServerToolUseBlock, anthropic.ToolSearchToolResultBlock:
 		// Claude's tool search: given back as it came, in later calls.
-		opaque, err := json.Marshal(block.ToParam())
+		opaque, err := json.Marshal(map[string]any{opaqueClaudeBlock: block.ToParam()})
 		if err != nil {
 			return proxias.LLMChunk{}, false, fmt.Errorf("anthropic: cannot keep a %s block: %w", block.Type, err)
 		}
@@ -512,8 +532,9 @@ func (m LLM) mapMessages(
 					continue
 				}
 				var block anthropic.ContentBlockParamUnion
-				if err := json.Unmarshal(part.Opaque, &block); err != nil {
-					continue // not Claude's: another adapter's block
+				raw, ok := claudeBlockFrom(part.Opaque)
+				if !ok || json.Unmarshal(raw, &block) != nil {
+					continue // another adapter's block
 				}
 				add(role, block)
 			case part.ToolCall != nil:

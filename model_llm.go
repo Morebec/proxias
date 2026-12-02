@@ -88,9 +88,9 @@ type LLMPart struct {
 	Thinking         string
 	Signature        string
 	RedactedThinking string
-	// Opaque is a block of the model's answer that only its adapter reads (a
-	// vendor's server tool call, such as Anthropic's tool search), given back
-	// as it came, in its order.
+	// Opaque is a block of the model's answer that only the adapter that made
+	// it reads, given back as it came, in its order. Each adapter marks its
+	// own blocks and skips the others'.
 	Opaque json.RawMessage `json:",omitempty"`
 }
 
