@@ -12,6 +12,7 @@ import (
 	"mime"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/openai/openai-go/v3"
 	"github.com/openai/openai-go/v3/shared"
@@ -420,7 +421,7 @@ func (m LLM) fileParts(file proxias.File) []openai.ChatCompletionContentPartUnio
 				Filename: openai.String(file.Name),
 			}),
 		}
-	case isText(mediaType):
+	case isText(mediaType) && utf8.Valid(file.Content):
 		return []openai.ChatCompletionContentPartUnionParam{openai.TextContentPart(named + "\n" + string(file.Content))}
 	}
 	return []openai.ChatCompletionContentPartUnionParam{

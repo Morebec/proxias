@@ -3,6 +3,7 @@ package proxias
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -121,7 +122,7 @@ func NewEvent(t EventType, source EventSource, payload []byte) Event {
 func NewMessageEvent(source EventSource, text string, files ...File) Event {
 	e := NewEvent(EventTypeMessage, source, []byte(text))
 	if len(files) > 0 {
-		e.Files = files
+		e.Files = slices.Clone(files)
 	}
 	return e
 }
@@ -147,7 +148,7 @@ func NewActionExecutionResultEvent(source EventSource, res ActionExecutionResult
 
 	e := NewEvent(EventTypeActionResult, source, payload)
 	if len(res.Files) > 0 {
-		e.Files = res.Files
+		e.Files = slices.Clone(res.Files)
 	}
 	return e, nil
 }

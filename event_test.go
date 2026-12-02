@@ -218,3 +218,15 @@ func TestNewActionEvents(t *testing.T) {
 		})
 	}
 }
+
+func TestNewMessageEventKeepsItsOwnFiles(t *testing.T) {
+	// Given
+	files := []proxias.File{{Name: "photo.png", MediaType: "image/png", Content: []byte("png")}}
+
+	// When
+	e := proxias.NewMessageEvent(proxias.NewUserSource("john"), "look", files...)
+	files[0].Name = "other.png"
+
+	// Then
+	assert.Equal(t, "photo.png", e.Files[0].Name)
+}

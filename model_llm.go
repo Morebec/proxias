@@ -289,7 +289,8 @@ func newLLMMessageFromMessageEvent(currentAgentSource EventSource, e Event) LLMM
 }
 
 // withFileParts returns the parts followed by one part per file. Only the
-// user's messages hold files: models read files only from the user.
+// messages the model reads as the user's (a user's or another agent's) hold
+// files: models read files only from the user.
 func withFileParts(parts []LLMPart, files []File) []LLMPart {
 	for i := range files {
 		parts = append(parts, LLMPart{File: &files[i]})

@@ -12,6 +12,7 @@ import (
 	"iter"
 	"mime"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/anthropics/anthropic-sdk-go"
 
@@ -407,7 +408,7 @@ func (m LLM) fileBlocks(file proxias.File) []anthropic.ContentBlockParamUnion {
 				Data: base64.StdEncoding.EncodeToString(file.Content),
 			}),
 		}
-	case isText(mediaType):
+	case isText(mediaType) && utf8.Valid(file.Content):
 		return []anthropic.ContentBlockParamUnion{anthropic.NewTextBlock(named + "\n" + string(file.Content))}
 	}
 	return []anthropic.ContentBlockParamUnion{
