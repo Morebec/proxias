@@ -108,9 +108,11 @@ func (m LLM) askWithDeferred(
 	deferred deferredActions,
 	yield func(proxias.LLMChunk, error) bool,
 ) {
+	spoke := false // the model said something in an earlier round
 	for round := 0; ; round++ {
 		var (
 			answer    []proxias.LLMPart
+			reasoning strings.Builder
 			text      strings.Builder
 			acted     bool
 			described bool
@@ -137,7 +139,13 @@ func (m LLM) askWithDeferred(
 				acted = true
 			case chunk.ToolCall != nil:
 				acted = true
+			case chunk.Thinking != "":
+				reasoning.WriteString(chunk.Thinking)
 			case chunk.Text != "":
+				if spoke && text.Len() == 0 {
+					// The text of an earlier round ended a paragraph.
+					chunk.Text = "\n\n" + chunk.Text
+				}
 				text.WriteString(chunk.Text)
 			}
 			if !yield(chunk, nil) {
@@ -146,14 +154,21 @@ func (m LLM) askWithDeferred(
 			}
 			return true
 		})
-		if stopped || !described || acted || round+1 >= maxDescribeRounds {
+		if stopped || !described || acted {
 			return
 		}
+		if round+1 >= maxDescribeRounds {
+			// The model never acted nor answered: its answer is cut, as one
+			// too long.
+			yield(proxias.LLMChunk{StopReason: proxias.StopReasonLength}, nil)
+			return
+		}
+		spoke = spoke || text.Len() > 0
 
-		said := proxias.LLMPart{Text: text.String()}
+		said := []proxias.LLMPart{{Thinking: reasoning.String()}, {Text: text.String()}}
 		conversation = append(slices.Clip(conversation), proxias.LLMMessage{
 			Role:  proxias.LLMMessageRoleAssistant,
-			Parts: append([]proxias.LLMPart{said}, answer...),
+			Parts: slices.Concat(said, answer),
 		})
 		params.Messages = m.messages(conversation, deferred)
 	}

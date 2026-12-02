@@ -107,7 +107,7 @@ func (d deferredActions) describe(names []string) string {
 		descriptions = append(descriptions, description{
 			Name:        action.ID,
 			Description: action.Description,
-			Parameters:  action.InputSchema,
+			Parameters:  parametersOf(action.InputSchema),
 		})
 	}
 	answer := map[string]any{"actions": descriptions}
@@ -116,6 +116,15 @@ func (d deferredActions) describe(names []string) string {
 	}
 	text, _ := json.Marshal(answer) // a schema came from JSON
 	return string(text)
+}
+
+// parametersOf is the parameters of a deferred action as a loaded one's: an
+// object without properties when it takes none.
+func parametersOf(schema map[string]any) map[string]any {
+	if schema == nil {
+		return map[string]any{"type": "object", "properties": map[string]any{}}
+	}
+	return schema
 }
 
 // describedActions is a describe_actions call and its answer, kept in the
@@ -158,11 +167,30 @@ func namesOf(input map[string]any) []string {
 	return names
 }
 
-// actionCallOf is a run_action call as the call of its action.
+// actionCallOf is a run_action call as the call of its action. A call that
+// names no action stays a run_action call: its action is unknown, and the
+// model sees it fail as it made it.
 func actionCallOf(call *proxias.LLMToolCall) *proxias.LLMToolCall {
 	name, _ := call.Input["name"].(string)
-	params, _ := call.Input["params"].(map[string]any)
-	return &proxias.LLMToolCall{ID: call.ID, Name: name, Input: params}
+	if name == "" {
+		return call
+	}
+	return &proxias.LLMToolCall{ID: call.ID, Name: name, Input: paramsOf(call.Input["params"])}
+}
+
+// paramsOf is the parameters of a run_action call: an object, or one written
+// as a JSON string, as models often nest one.
+func paramsOf(raw any) map[string]any {
+	switch params := raw.(type) {
+	case map[string]any:
+		return params
+	case string:
+		var decoded map[string]any
+		if json.Unmarshal([]byte(params), &decoded) == nil {
+			return decoded
+		}
+	}
+	return nil
 }
 
 // runActionCallOf is the call of a deferred action as a run_action call, as
