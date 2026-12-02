@@ -396,7 +396,7 @@ func newFileBlocks(file proxias.File) []anthropic.ContentBlockParamUnion {
 	named := fmt.Sprintf("[file %s, %s]", file.Name, file.MediaType)
 	mediaType := sanitizeMediaType(file.MediaType)
 	switch {
-	case isImage(mediaType) && base64.StdEncoding.EncodedLen(len(file.Content)) <= maxImageSize:
+	case isImage(mediaType):
 		return []anthropic.ContentBlockParamUnion{
 			anthropic.NewTextBlock(named),
 			anthropic.NewImageBlockBase64(mediaType, base64.StdEncoding.EncodeToString(file.Content)),
@@ -417,10 +417,6 @@ func newFileBlocks(file proxias.File) []anthropic.ContentBlockParamUnion {
 }
 
 const pdfMediaType = "application/pdf"
-
-// maxImageSize is the largest image the Messages API takes, encoded: a larger
-// one would fail every request of the session.
-const maxImageSize = 5 << 20 // 5 MiB
 
 // sanitizeMediaType returns a media type as Claude names it: lowercase, without
 // parameters ("text/csv; charset=utf-8" is text/csv), and image/jpeg for
