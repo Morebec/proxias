@@ -4,6 +4,7 @@
 package openai
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -399,8 +400,10 @@ func (m LLM) messages(conversation []proxias.LLMMessage) []openai.ChatCompletion
 	return params
 }
 
-// newFileParts returns a file as the model reads it, after its name: an image, a PDF
-// file, text, or only its name when the API takes no file of its type.
+// newFileParts returns a file as the model reads it, after its name: an image,
+// text when its content reads as text (code, markup, data...), or else a file
+// part of its media type (a PDF...), which the vendor reads or refuses: which
+// files a model opens is its vendor's call.
 func newFileParts(file proxias.File) []openai.ChatCompletionContentPartUnionParam {
 	named := fmt.Sprintf("[file %s, %s]", file.Name, file.MediaType)
 	mediaType := sanitizeMediaType(file.MediaType)
@@ -413,19 +416,15 @@ func newFileParts(file proxias.File) []openai.ChatCompletionContentPartUnionPara
 			openai.TextContentPart(named),
 			openai.ImageContentPart(openai.ChatCompletionContentPartImageImageURLParam{URL: dataURL()}),
 		}
-	case mediaType == pdfMediaType:
-		return []openai.ChatCompletionContentPartUnionParam{
-			openai.TextContentPart(named),
-			openai.FileContentPart(openai.ChatCompletionContentPartFileFileParam{
-				FileData: openai.String(dataURL()),
-				Filename: openai.String(file.Name),
-			}),
-		}
-	case isText(mediaType) && utf8.Valid(file.Content):
+	case mediaType != pdfMediaType && readsAsText(file.Content):
 		return []openai.ChatCompletionContentPartUnionParam{openai.TextContentPart(named + "\n" + string(file.Content))}
 	}
 	return []openai.ChatCompletionContentPartUnionParam{
-		openai.TextContentPart(fmt.Sprintf("[file %s, %s, which you cannot open]", file.Name, file.MediaType)),
+		openai.TextContentPart(named),
+		openai.FileContentPart(openai.ChatCompletionContentPartFileFileParam{
+			FileData: openai.String(dataURL()),
+			Filename: openai.String(file.Name),
+		}),
 	}
 }
 
@@ -454,13 +453,10 @@ func isImage(mediaType string) bool {
 	return false
 }
 
-// isText tells whether a file of the media type is text, read as it is.
-func isText(mediaType string) bool {
-	switch mediaType {
-	case "application/json", "application/xml", "application/yaml", "application/x-yaml":
-		return true
-	}
-	return strings.HasPrefix(mediaType, "text/")
+// readsAsText tells whether a file's content is text, whatever its media type
+// says (code, markup, data...): valid UTF-8 without a NUL byte.
+func readsAsText(content []byte) bool {
+	return utf8.Valid(content) && !bytes.Contains(content, []byte{0})
 }
 
 // parameters is a JSON Schema of an object as a function's parameters: an

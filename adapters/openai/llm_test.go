@@ -41,7 +41,7 @@ func TestLLMComplete(t *testing.T) {
 			messages: `[{"role":"user","content":"hello"}]`,
 		},
 		{
-			name:   "GIVEN files THEN each is named, then given as the model reads it: an image, a PDF file, text, or only its name (text that is not UTF-8 too)",
+			name:   "GIVEN files THEN each is named, then given as the model reads it: an image, any content that reads as text, or else a file part the vendor reads or refuses",
 			answer: `{"role":"assistant","content":"ok"}`,
 			when: proxias.LLMRequest{Messages: []proxias.LLMMessage{
 				{Role: proxias.LLMMessageRoleUser, Parts: []proxias.LLMPart{
@@ -49,8 +49,9 @@ func TestLLMComplete(t *testing.T) {
 					{File: &proxias.File{Name: "photo.png", MediaType: "image/png", Content: []byte("png")}},
 					{File: &proxias.File{Name: "quote.pdf", MediaType: "application/pdf", Content: []byte("pdf")}},
 					{File: &proxias.File{Name: "notes.csv", MediaType: "text/csv", Content: []byte("a,b")}},
-					{File: &proxias.File{Name: "plan.docx", MediaType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", Content: []byte("docx")}},
+					{File: &proxias.File{Name: "plan.docx", MediaType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", Content: []byte{0x50, 0x4b, 0x03, 0x04, 0x00}}},
 					{File: &proxias.File{Name: "latin.csv", MediaType: "text/csv; charset=iso-8859-1", Content: []byte{0xe9}}},
+					{File: &proxias.File{Name: "index.php", MediaType: "application/x-httpd-php", Content: []byte("<?php echo 1;")}},
 				}},
 			}},
 			then: []proxias.LLMChunk{{Text: "ok"}, {StopReason: proxias.StopReasonEndTurn}},
@@ -62,8 +63,11 @@ func TestLLMComplete(t *testing.T) {
 					{"type":"text","text":"[file quote.pdf, application/pdf]"},
 					{"type":"file","file":{"file_data":"data:application/pdf;base64,cGRm","filename":"quote.pdf"}},
 					{"type":"text","text":"[file notes.csv, text/csv]\na,b"},
-					{"type":"text","text":"[file plan.docx, application/vnd.openxmlformats-officedocument.wordprocessingml.document, which you cannot open]"},
-					{"type":"text","text":"[file latin.csv, text/csv; charset=iso-8859-1, which you cannot open]"}
+					{"type":"text","text":"[file plan.docx, application/vnd.openxmlformats-officedocument.wordprocessingml.document]"},
+					{"type":"file","file":{"file_data":"data:application/vnd.openxmlformats-officedocument.wordprocessingml.document;base64,UEsDBAA=","filename":"plan.docx"}},
+					{"type":"text","text":"[file latin.csv, text/csv; charset=iso-8859-1]"},
+					{"type":"file","file":{"file_data":"data:text/csv;base64,6Q==","filename":"latin.csv"}},
+					{"type":"text","text":"[file index.php, application/x-httpd-php]\n<?php echo 1;"}
 				]}
 			]`,
 		},

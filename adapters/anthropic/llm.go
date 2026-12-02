@@ -5,6 +5,7 @@
 package anthropic
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -390,8 +391,9 @@ func newToolResultBlock(result proxias.LLMToolResult) anthropic.ContentBlockPara
 	return block
 }
 
-// newFileBlocks returns a file as Claude reads it, after its name: an image, a PDF
-// document, text, or only its name when Claude cannot read its type.
+// newFileBlocks returns a file as Claude reads it, after its name: an image, a
+// PDF document, text when its content reads as text (code, markup, data...),
+// or only its name for any other file, which the Messages API has no block for.
 func newFileBlocks(file proxias.File) []anthropic.ContentBlockParamUnion {
 	named := fmt.Sprintf("[file %s, %s]", file.Name, file.MediaType)
 	mediaType := sanitizeMediaType(file.MediaType)
@@ -408,11 +410,11 @@ func newFileBlocks(file proxias.File) []anthropic.ContentBlockParamUnion {
 				Data: base64.StdEncoding.EncodeToString(file.Content),
 			}),
 		}
-	case isText(mediaType) && utf8.Valid(file.Content):
+	case readsAsText(file.Content):
 		return []anthropic.ContentBlockParamUnion{anthropic.NewTextBlock(named + "\n" + string(file.Content))}
 	}
 	return []anthropic.ContentBlockParamUnion{
-		anthropic.NewTextBlock(fmt.Sprintf("[file %s, %s, which you cannot open]", file.Name, file.MediaType)),
+		anthropic.NewTextBlock(fmt.Sprintf("[file %s, %s, which you cannot open for now]", file.Name, file.MediaType)),
 	}
 }
 
@@ -441,13 +443,10 @@ func isImage(mediaType string) bool {
 	return false
 }
 
-// isText tells whether a file of the media type is text, read as it is.
-func isText(mediaType string) bool {
-	switch mediaType {
-	case "application/json", "application/xml", "application/yaml", "application/x-yaml":
-		return true
-	}
-	return strings.HasPrefix(mediaType, "text/")
+// readsAsText tells whether a file's content is text, whatever its media type
+// says (code, markup, data...): valid UTF-8 without a NUL byte.
+func readsAsText(content []byte) bool {
+	return utf8.Valid(content) && !bytes.Contains(content, []byte{0})
 }
 
 // answeredTurn is the messages, first to end (excluded), of the assistant turn
