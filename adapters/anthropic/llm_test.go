@@ -64,7 +64,7 @@ func TestLLMComplete(t *testing.T) {
 			]`,
 		},
 		{
-			name:   "GIVEN files THEN each is named, then given as Claude reads it: an image, a PDF document, text, or only its name (text that is not UTF-8 too)",
+			name:   "GIVEN files THEN each is named, then given as Claude reads it: an image, a PDF document, text, or only its name (text that is not UTF-8 and images over the API's limit too)",
 			status: http.StatusOK,
 			answer: `{"id":"m","type":"message","role":"assistant","model":"m","stop_reason":"end_turn","usage":{},"content":[{"type":"text","text":"ok"}]}`,
 			when: proxias.LLMRequest{Messages: []proxias.LLMMessage{
@@ -75,6 +75,7 @@ func TestLLMComplete(t *testing.T) {
 					{File: &proxias.File{Name: "notes.csv", MediaType: "text/csv", Content: []byte("a,b")}},
 					{File: &proxias.File{Name: "plan.docx", MediaType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", Content: []byte("docx")}},
 					{File: &proxias.File{Name: "latin.csv", MediaType: "text/csv; charset=iso-8859-1", Content: []byte{0xe9}}},
+					{File: &proxias.File{Name: "huge.png", MediaType: "image/png", Content: make([]byte, 4<<20)}},
 				}},
 			}},
 			then: []proxias.LLMChunk{{Text: "ok"}, {StopReason: proxias.StopReasonEndTurn}},
@@ -87,7 +88,8 @@ func TestLLMComplete(t *testing.T) {
 					{"type":"document","source":{"type":"base64","media_type":"application/pdf","data":"cGRm"}},
 					{"type":"text","text":"[file notes.csv, text/csv]\na,b"},
 					{"type":"text","text":"[file plan.docx, application/vnd.openxmlformats-officedocument.wordprocessingml.document, which you cannot open]"},
-					{"type":"text","text":"[file latin.csv, text/csv; charset=iso-8859-1, which you cannot open]"}
+					{"type":"text","text":"[file latin.csv, text/csv; charset=iso-8859-1, which you cannot open]"},
+					{"type":"text","text":"[file huge.png, image/png, which you cannot open]"}
 				]}
 			]`,
 		},
