@@ -5,10 +5,15 @@
 package anthropic
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"iter"
+	"mime"
+	"strings"
+	"unicode/utf8"
 
 	"github.com/anthropics/anthropic-sdk-go"
 
@@ -345,7 +350,11 @@ func (m LLM) mapMessages(conversation []proxias.LLMMessage, hasTools bool) []ant
 					// The API refuses a tool_result block without tools.
 					continue
 				}
-				add(role, anthropic.NewToolResultBlock(part.ToolResult.CallID, part.ToolResult.Content, false))
+				add(role, newToolResultBlock(*part.ToolResult))
+			case part.File != nil:
+				for _, block := range newFileBlocks(*part.File) {
+					add(role, block)
+				}
 			case part.Text != "" && message.Role == proxias.LLMMessageRoleSystem:
 				add(role, anthropic.NewTextBlock("[system] "+part.Text))
 			case part.Text != "":
@@ -360,6 +369,84 @@ func (m LLM) mapMessages(conversation []proxias.LLMMessage, hasTools bool) []ant
 		add(anthropic.MessageParamRoleUser, anthropic.NewTextBlock("[no new event]"))
 	}
 	return params
+}
+
+// newToolResultBlock returns a tool's result: its text, then its files.
+func newToolResultBlock(result proxias.LLMToolResult) anthropic.ContentBlockParamUnion {
+	block := anthropic.NewToolResultBlock(result.CallID, result.Content, false)
+	for _, file := range result.Files {
+		for _, fileBlock := range newFileBlocks(file) {
+			var content anthropic.ToolResultBlockParamContentUnion
+			switch {
+			case fileBlock.OfImage != nil:
+				content.OfImage = fileBlock.OfImage
+			case fileBlock.OfDocument != nil:
+				content.OfDocument = fileBlock.OfDocument
+			default:
+				content.OfText = fileBlock.OfText
+			}
+			block.OfToolResult.Content = append(block.OfToolResult.Content, content)
+		}
+	}
+	return block
+}
+
+// newFileBlocks returns a file as Claude reads it, after its name: an image, a
+// PDF document, text when its content reads as text (code, markup, data...),
+// or only its name for any other file, which the Messages API has no block for.
+func newFileBlocks(file proxias.File) []anthropic.ContentBlockParamUnion {
+	named := fmt.Sprintf("[file %s, %s]", file.Name, file.MediaType)
+	mediaType := sanitizeMediaType(file.MediaType)
+	switch {
+	case isImage(mediaType):
+		return []anthropic.ContentBlockParamUnion{
+			anthropic.NewTextBlock(named),
+			anthropic.NewImageBlockBase64(mediaType, base64.StdEncoding.EncodeToString(file.Content)),
+		}
+	case mediaType == pdfMediaType:
+		return []anthropic.ContentBlockParamUnion{
+			anthropic.NewTextBlock(named),
+			anthropic.NewDocumentBlock(anthropic.Base64PDFSourceParam{
+				Data: base64.StdEncoding.EncodeToString(file.Content),
+			}),
+		}
+	case readsAsText(file.Content):
+		return []anthropic.ContentBlockParamUnion{anthropic.NewTextBlock(named + "\n" + string(file.Content))}
+	}
+	return []anthropic.ContentBlockParamUnion{
+		anthropic.NewTextBlock(fmt.Sprintf("[file %s, %s, which you cannot open for now]", file.Name, file.MediaType)),
+	}
+}
+
+const pdfMediaType = "application/pdf"
+
+// sanitizeMediaType returns a media type as Claude names it: lowercase, without
+// parameters ("text/csv; charset=utf-8" is text/csv), and image/jpeg for
+// image/jpg.
+func sanitizeMediaType(mediaType string) string {
+	parsed, _, err := mime.ParseMediaType(mediaType)
+	if err != nil {
+		return strings.ToLower(mediaType)
+	}
+	if parsed == "image/jpg" {
+		return "image/jpeg"
+	}
+	return parsed
+}
+
+// isImage tells whether a file of the media type is an image Claude sees.
+func isImage(mediaType string) bool {
+	switch mediaType {
+	case "image/jpeg", "image/png", "image/gif", "image/webp":
+		return true
+	}
+	return false
+}
+
+// readsAsText tells whether a file's content is text, whatever its media type
+// says (code, markup, data...): valid UTF-8 without a NUL byte.
+func readsAsText(content []byte) bool {
+	return utf8.Valid(content) && !bytes.Contains(content, []byte{0})
 }
 
 // answeredTurn is the messages, first to end (excluded), of the assistant turn
