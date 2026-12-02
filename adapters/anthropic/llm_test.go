@@ -76,7 +76,6 @@ func TestLLMComplete(t *testing.T) {
 					{File: &proxias.File{Name: "plan.docx", MediaType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", Content: []byte("docx")}},
 					{File: &proxias.File{Name: "latin.csv", MediaType: "text/csv; charset=iso-8859-1", Content: []byte{0xe9}}},
 					{File: &proxias.File{Name: "huge.png", MediaType: "image/png", Content: make([]byte, 4<<20)}},
-					{File: &proxias.File{Name: "huge.pdf", MediaType: "application/pdf", Content: make([]byte, 24<<20)}},
 				}},
 			}},
 			then: []proxias.LLMChunk{{Text: "ok"}, {StopReason: proxias.StopReasonEndTurn}},
@@ -90,8 +89,7 @@ func TestLLMComplete(t *testing.T) {
 					{"type":"text","text":"[file notes.csv, text/csv]\na,b"},
 					{"type":"text","text":"[file plan.docx, application/vnd.openxmlformats-officedocument.wordprocessingml.document, which you cannot open]"},
 					{"type":"text","text":"[file latin.csv, text/csv; charset=iso-8859-1, which you cannot open]"},
-					{"type":"text","text":"[file huge.png, image/png, which you cannot open]"},
-					{"type":"text","text":"[file huge.pdf, application/pdf, which you cannot open]"}
+					{"type":"text","text":"[file huge.png, image/png, which you cannot open]"}
 				]}
 			]`,
 		},

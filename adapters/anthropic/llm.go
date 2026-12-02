@@ -391,10 +391,7 @@ func newToolResultBlock(result proxias.LLMToolResult) anthropic.ContentBlockPara
 }
 
 // newFileBlocks returns a file as Claude reads it, after its name: an image, a PDF
-// document, text, or only its name when Claude cannot read it (its type, or a
-// size over the API's limits, which would fail every request of the session).
-// The adapter is the one authority on what Claude can open: a host sends any
-// file.
+// document, text, or only its name when Claude cannot read its type.
 func newFileBlocks(file proxias.File) []anthropic.ContentBlockParamUnion {
 	named := fmt.Sprintf("[file %s, %s]", file.Name, file.MediaType)
 	mediaType := sanitizeMediaType(file.MediaType)
@@ -404,7 +401,7 @@ func newFileBlocks(file proxias.File) []anthropic.ContentBlockParamUnion {
 			anthropic.NewTextBlock(named),
 			anthropic.NewImageBlockBase64(mediaType, base64.StdEncoding.EncodeToString(file.Content)),
 		}
-	case mediaType == pdfMediaType && base64.StdEncoding.EncodedLen(len(file.Content)) <= maxDocumentSize:
+	case mediaType == pdfMediaType:
 		return []anthropic.ContentBlockParamUnion{
 			anthropic.NewTextBlock(named),
 			anthropic.NewDocumentBlock(anthropic.Base64PDFSourceParam{
@@ -421,12 +418,9 @@ func newFileBlocks(file proxias.File) []anthropic.ContentBlockParamUnion {
 
 const pdfMediaType = "application/pdf"
 
-// maxImageSize and maxDocumentSize are the largest image and PDF the Messages
-// API takes, encoded: an image's limit, and a request's.
-const (
-	maxImageSize    = 5 << 20    // 5 MiB
-	maxDocumentSize = 32_000_000 // 32 MB
-)
+// maxImageSize is the largest image the Messages API takes, encoded: a larger
+// one would fail every request of the session.
+const maxImageSize = 5 << 20 // 5 MiB
 
 // sanitizeMediaType returns a media type as Claude names it: lowercase, without
 // parameters ("text/csv; charset=utf-8" is text/csv), and image/jpeg for
