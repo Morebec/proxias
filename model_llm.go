@@ -77,17 +77,29 @@ type LLMMessage struct {
 	Parts []LLMPart
 }
 
-// LLMPart is a part of a message: text, a tool call, a tool's result, or the
-// model's thinking (Thinking and its Signature, or RedactedThinking), given
-// back
-// as the model gave it.
+// LLMPart is a part of a message: text, a tool call, a tool's result, the
+// model's thinking, or an opaque block. Thinking, RedactedThinking and Opaque
+// are given back to the model exactly as it gave them.
 type LLMPart struct {
-	Text             string
-	ToolCall         *LLMToolCall
-	ToolResult       *LLMToolResult
-	Thinking         string
-	Signature        string
+	Text       string
+	ToolCall   *LLMToolCall
+	ToolResult *LLMToolResult
+	// Thinking is the reasoning a model writes before it answers, in plain
+	// text, when thinking is on.
+	Thinking string
+	// Signature is what the provider computed over Thinking, so that it can
+	// check the thinking was not changed when it is given back (a model in a
+	// tool loop needs its thinking back). It belongs to its Thinking, and is
+	// empty when the provider signs none.
+	Signature string
+	// RedactedThinking is thinking the provider encrypted instead of showing
+	// (its safety systems flagged it): unreadable, it is only given back.
 	RedactedThinking string
+	// Opaque is a block of the model's answer that Proxias does not model and
+	// only the adapter that made it reads, such as a search for actions done
+	// by the provider. Each adapter marks its own blocks and skips the
+	// others'.
+	Opaque json.RawMessage `json:",omitempty"`
 }
 
 // LLMToolCall is a model's call of a tool: an action request.
@@ -105,11 +117,9 @@ type LLMToolResult struct {
 
 // LLMChunk is a piece of what an LLM streams: a piece of text, a piece of
 // thinking as the model writes it (ThinkingDelta, only to be shown: the whole
-// block follows), a whole tool call, or a whole block of thinking (Thinking and
-// its Signature, or RedactedThinking), which is to be given back as it came. When the model
-// stopped (it did not ask for tool calls), the last chunk says why
-// (StopReason),
-// and only that.
+// block follows), or a whole block: a tool call, thinking, or an opaque block
+// (fields as in LLMPart). When the model stopped (it did not ask for tool
+// calls), the last chunk says why (StopReason), and only that.
 type LLMChunk struct {
 	Text             string
 	ThinkingDelta    string `json:",omitempty"`
@@ -117,12 +127,14 @@ type LLMChunk struct {
 	Thinking         string
 	Signature        string
 	RedactedThinking string
-	StopReason       StopReason `json:",omitempty"`
+	Opaque           json.RawMessage `json:",omitempty"`
+	StopReason       StopReason      `json:",omitempty"`
 }
 
-// isThinking tells whether the chunk is a block of thinking, signed or not.
+// isThinking tells whether the chunk is a block kept whole: thinking, signed or
+// not, or an opaque block.
 func (c LLMChunk) isThinking() bool {
-	return c.Thinking != "" || c.Signature != "" || c.RedactedThinking != ""
+	return c.Thinking != "" || c.Signature != "" || c.RedactedThinking != "" || len(c.Opaque) > 0
 }
 
 // NewLLMRequestFromSession creates an LLMRequest from a session.
@@ -227,6 +239,7 @@ func newLLMMessageFromThoughtEvent(currentAgentSource EventSource, e Event) LLMM
 		Thinking:         chunk.Thinking,
 		Signature:        chunk.Signature,
 		RedactedThinking: chunk.RedactedThinking,
+		Opaque:           chunk.Opaque,
 	}
 	return LLMMessage{
 		Role:  LLMMessageRoleAssistant,
@@ -345,6 +358,7 @@ func newThoughtEventsFromLLMMessage(currentAgentSource EventSource, m LLMMessage
 			Thinking:         part.Thinking,
 			Signature:        part.Signature,
 			RedactedThinking: part.RedactedThinking,
+			Opaque:           part.Opaque,
 		}
 		if chunk.isThinking() {
 			thoughts = append(thoughts, NewThoughtEvent(currentAgentSource, chunk))

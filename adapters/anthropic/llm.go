@@ -5,10 +5,13 @@
 package anthropic
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
 	"iter"
+	"slices"
+	"strings"
 
 	"github.com/anthropics/anthropic-sdk-go"
 
@@ -96,33 +99,59 @@ func (m LLM) Complete(ctx context.Context, req proxias.LLMRequest) iter.Seq2[pro
 			Model:     m.modelOf(req),
 			MaxTokens: m.MaxTokens,
 			System:    system,
-			Messages:  m.mapMessages(req.Messages[instructions:], len(req.Tools) > 0),
+			Messages:  m.mapMessages(req.Messages[instructions:], len(req.Tools) > 0, searchable(req.Tools)),
 			Thinking:  m.Thinking,
 			OutputConfig: anthropic.OutputConfigParam{
 				Effort: anthropic.OutputConfigEffort(m.effortOf(req)),
 			},
 		}
-		for _, tool := range req.Tools {
-			t := anthropic.ToolParam{
-				Name:        tool.ID,
-				Description: anthropic.String(tool.Description),
-				InputSchema: m.inputSchema(tool.InputSchema),
-			}
-			params.Tools = append(
-				params.Tools,
-				anthropic.ToolUnionParam{OfTool: &t},
-			)
+		var index string
+		params.Tools, index = m.mapTools(req.Tools)
+		if index != "" {
+			params.System = append(params.System, anthropic.TextBlockParam{Text: index})
 		}
 		if !m.Uncached {
 			m.markCachePoints(&params)
 		}
 
-		if m.Buffered {
-			m.complete(ctx, params, yield)
+		for range maxPauses {
+			answer := m.stream
+			if m.Buffered {
+				answer = m.complete
+			}
+			message, ok := answer(ctx, params, yield)
+			if !ok {
+				return
+			}
+			if message.StopReason == anthropic.StopReasonPauseTurn {
+				// Claude paused in a server tool's loop (its tool search): it
+				// goes on from its answer so far, given back as it is.
+				params.Messages = withAnswerSoFar(params.Messages, message.ToParam())
+				continue
+			}
+			if stop := m.mapStopReason(message.StopReason); stop != "" {
+				yield(proxias.LLMChunk{StopReason: stop}, nil)
+			}
 			return
 		}
-		m.stream(ctx, params, yield)
+		yield(proxias.LLMChunk{StopReason: proxias.StopReasonLength}, nil)
 	}
+}
+
+// maxPauses is how many times in one answer Claude may pause in a server
+// tool's loop before the answer is cut, as one too long.
+const maxPauses = 3
+
+// withAnswerSoFar is the messages followed by Claude's answer so far, merged
+// into the answer it paused in before, if any.
+func withAnswerSoFar(messages []anthropic.MessageParam, answer anthropic.MessageParam) []anthropic.MessageParam {
+	last := len(messages) - 1
+	if last >= 0 && messages[last].Role == anthropic.MessageParamRoleAssistant {
+		merged := slices.Clone(messages)
+		merged[last].Content = slices.Concat(merged[last].Content, answer.Content)
+		return merged
+	}
+	return append(slices.Clone(messages), answer)
 }
 
 // markCachePoints caches the tools, the system prompt and the conversation, each
@@ -133,16 +162,151 @@ func (m LLM) Complete(ctx context.Context, req proxias.LLMRequest) iter.Seq2[pro
 func (m LLM) markCachePoints(params *anthropic.MessageNewParams) {
 	instructions := anthropic.NewCacheControlEphemeralParam()
 	instructions.TTL = m.InstructionsTTL
-	if len(params.Tools) > 0 {
-		// Every kind of tool carries a cache_control, not only a custom one.
-		if cacheControl := params.Tools[len(params.Tools)-1].GetCacheControl(); cacheControl != nil {
-			*cacheControl = instructions
-		}
-	}
+	markLastLoadedTool(params.Tools, instructions)
 	if len(params.System) > 0 {
 		params.System[len(params.System)-1].CacheControl = instructions
 	}
 	params.CacheControl = anthropic.NewCacheControlEphemeralParam()
+}
+
+// markLastLoadedTool puts the breakpoint on the last tool Claude is given up
+// front: the API refuses one on a deferred tool, which is not in the prefix.
+func markLastLoadedTool(tools []anthropic.ToolUnionParam, cacheControl anthropic.CacheControlEphemeralParam) {
+	for i := len(tools) - 1; i >= 0; i-- {
+		switch {
+		case tools[i].OfToolSearchToolRegex20251119 != nil:
+			tools[i].OfToolSearchToolRegex20251119.CacheControl = cacheControl
+			return
+		case tools[i].OfTool != nil && !tools[i].OfTool.DeferLoading.Value:
+			tools[i].OfTool.CacheControl = cacheControl
+			return
+		}
+	}
+}
+
+// mapTools is the actions as Claude's tools: the loaded ones first, then, when
+// some are deferred, Claude's regex tool search and the deferred ones, which
+// Claude loads by searching for them. The index lists the deferred ones, for
+// the system prompt: Claude does not see them until it searches.
+func (m LLM) mapTools(actions []proxias.ActionDescriptor) ([]anthropic.ToolUnionParam, string) {
+	var loaded, deferred []anthropic.ToolUnionParam
+	index := proxias.NewPrompt().AddSection(
+		"Actions to look up",
+		"These actions are not loaded. Before you call one, load it with "+
+			toolSearchName+", searching for its exact name (^name$), "+
+			"or for several at once (^prefix).",
+	)
+	for _, action := range actions {
+		t := anthropic.ToolParam{
+			Name:        action.ID,
+			Description: anthropic.String(action.Description),
+			InputSchema: m.inputSchema(action.InputSchema),
+		}
+		if !action.Deferred {
+			loaded = append(loaded, anthropic.ToolUnionParam{OfTool: &t})
+			continue
+		}
+		t.DeferLoading = anthropic.Bool(true)
+		deferred = append(deferred, anthropic.ToolUnionParam{OfTool: &t})
+		index.AddLabeledBulletPoint(action.ID, firstLine(action.Description))
+	}
+	if len(deferred) == 0 {
+		return loaded, ""
+	}
+
+	search := anthropic.ToolUnionParam{OfToolSearchToolRegex20251119: &anthropic.ToolSearchToolRegex20251119Param{
+		Type: anthropic.ToolSearchToolRegex20251119TypeToolSearchToolRegex20251119,
+	}}
+	loaded = append(loaded, search)
+	return append(loaded, deferred...), index.String()
+}
+
+// searchable is the names of the deferred actions, which Claude's tool search
+// loads; nil when none is, and Claude gets no search.
+func searchable(actions []proxias.ActionDescriptor) map[string]bool {
+	var names map[string]bool
+	for _, action := range actions {
+		if !action.Deferred {
+			continue
+		}
+		if names == nil {
+			names = map[string]bool{}
+		}
+		names[action.ID] = true
+	}
+	return names
+}
+
+// opaqueClaudeBlock is the key of an opaque block that holds one of Claude's
+// blocks: an opaque block without it is another adapter's.
+const opaqueClaudeBlock = "anthropic_block"
+
+// claudeBlockFrom is the Claude block an opaque block holds, and false for
+// another adapter's block.
+func claudeBlockFrom(opaque json.RawMessage) (json.RawMessage, bool) {
+	var wrapped map[string]json.RawMessage
+	if err := json.Unmarshal(opaque, &wrapped); err != nil {
+		return nil, false
+	}
+	block, ok := wrapped[opaqueClaudeBlock]
+	return block, ok
+}
+
+// searchBlock is what the adapter reads of a tool search block: the search it
+// belongs to, and the actions it loaded.
+type searchBlock struct {
+	ID        string `json:"id"`
+	ToolUseID string `json:"tool_use_id"`
+	Content   struct {
+		ToolReferences []struct {
+			ToolName string `json:"tool_name"`
+		} `json:"tool_references"`
+	} `json:"content"`
+}
+
+// searchIDOf is the ID of the search an opaque block belongs to: its call's,
+// or its result's.
+func searchIDOf(opaque json.RawMessage) string {
+	var block searchBlock
+	raw, _ := claudeBlockFrom(opaque)
+	_ = json.Unmarshal(raw, &block) // another adapter's block has none
+	return cmp.Or(block.ToolUseID, block.ID)
+}
+
+// staleSearches is the IDs of the searches that loaded an action the request
+// no longer defers.
+func staleSearches(conversation []proxias.LLMMessage, searchable map[string]bool) map[string]bool {
+	stale := map[string]bool{}
+	for _, message := range conversation {
+		for _, part := range message.Parts {
+			if len(part.Opaque) == 0 {
+				continue
+			}
+			raw, ok := claudeBlockFrom(part.Opaque)
+			if !ok {
+				continue
+			}
+			var block searchBlock
+			if err := json.Unmarshal(raw, &block); err != nil {
+				continue
+			}
+			for _, reference := range block.Content.ToolReferences {
+				if !searchable[reference.ToolName] {
+					stale[block.ToolUseID] = true
+				}
+			}
+		}
+	}
+	return stale
+}
+
+// toolSearchName is the name of Claude's regex tool search.
+const toolSearchName = "tool_search_tool_regex"
+
+// firstLine is the first line of a text: an action's description in an index.
+func firstLine(text string) string {
+	line, _, _ := strings.Cut(strings.TrimSpace(text), "\n")
+	return line
 }
 
 // modelOf is the request's model, or the LLM's when it names none.
@@ -161,43 +325,42 @@ func (m LLM) effortOf(req proxias.LLMRequest) proxias.Effort {
 	return m.Effort
 }
 
-// complete reads Claude's answer whole, then hands out its blocks.
+// complete reads Claude's answer whole, then hands out its blocks. It returns
+// the answer, and false when it was not read to its end.
 func (m LLM) complete(
 	ctx context.Context,
 	params anthropic.MessageNewParams,
 	yield func(proxias.LLMChunk, error) bool,
-) {
+) (anthropic.Message, bool) {
 	message, err := m.client.Messages.New(ctx, params)
 	if err != nil {
 		yield(proxias.LLMChunk{}, err)
-		return
+		return anthropic.Message{}, false
 	}
 	for _, block := range message.Content {
 		chunk, ok, err := m.chunkOf(block)
 		if err != nil {
 			yield(proxias.LLMChunk{}, err)
-			return
+			return anthropic.Message{}, false
 		}
 		if !ok {
 			continue
 		}
 		if !yield(chunk, nil) {
-			return
+			return anthropic.Message{}, false
 		}
 	}
-	stop := m.mapStopReason(message.StopReason)
-	if stop != "" {
-		yield(proxias.LLMChunk{StopReason: stop}, nil)
-	}
+	return *message, true
 }
 
 // stream reads Claude's answer as it comes: each piece of its text and of its
-// thinking as it is written, each other block once it is whole.
+// thinking as it is written, each other block once it is whole. It returns the
+// answer, and false when it was not read to its end.
 func (m LLM) stream(
 	ctx context.Context,
 	params anthropic.MessageNewParams,
 	yield func(proxias.LLMChunk, error) bool,
-) {
+) (anthropic.Message, bool) {
 	stream := m.client.Messages.NewStreaming(ctx, params)
 	defer stream.Close()
 
@@ -206,7 +369,7 @@ func (m LLM) stream(
 		event := stream.Current()
 		if err := message.Accumulate(event); err != nil {
 			yield(proxias.LLMChunk{}, err)
-			return
+			return anthropic.Message{}, false
 		}
 		switch e := event.AsAny().(type) {
 		case anthropic.ContentBlockDeltaEvent:
@@ -215,7 +378,7 @@ func (m LLM) stream(
 				continue
 			}
 			if !yield(chunk, nil) {
-				return
+				return anthropic.Message{}, false
 			}
 		case anthropic.ContentBlockStopEvent:
 			block := message.Content[e.Index]
@@ -225,24 +388,21 @@ func (m LLM) stream(
 			chunk, ok, err := m.chunkOf(block)
 			if err != nil {
 				yield(proxias.LLMChunk{}, err)
-				return
+				return anthropic.Message{}, false
 			}
 			if !ok {
 				continue
 			}
 			if !yield(chunk, nil) {
-				return
+				return anthropic.Message{}, false
 			}
 		}
 	}
 	if err := stream.Err(); err != nil {
 		yield(proxias.LLMChunk{}, err)
-		return
+		return anthropic.Message{}, false
 	}
-	stop := m.mapStopReason(message.StopReason)
-	if stop != "" {
-		yield(proxias.LLMChunk{StopReason: stop}, nil)
-	}
+	return message, true
 }
 
 // deltaChunkOf is a piece of Claude's answer as a chunk: a piece of its text, or
@@ -269,6 +429,13 @@ func (m LLM) chunkOf(block anthropic.ContentBlockUnion) (proxias.LLMChunk, bool,
 		chunk.RedactedThinking = b.Data
 	case anthropic.TextBlock:
 		chunk.Text = b.Text
+	case anthropic.ServerToolUseBlock, anthropic.ToolSearchToolResultBlock:
+		// Claude's tool search: given back as it came, in later calls.
+		opaque, err := json.Marshal(map[string]any{opaqueClaudeBlock: block.ToParam()})
+		if err != nil {
+			return proxias.LLMChunk{}, false, fmt.Errorf("anthropic: cannot keep a %s block: %w", block.Type, err)
+		}
+		chunk.Opaque = opaque
 	case anthropic.ToolUseBlock:
 		var input map[string]any
 		if len(b.Input) > 0 {
@@ -314,7 +481,16 @@ func (m LLM) mapStopReason(stopReason anthropic.StopReason) proxias.StopReason {
 // only from the assistant turn whose tool calls the conversation ends by
 // answering: Claude needs no other, and refuses a signature made in another
 // call (under another system prompt, other tools, or other messages).
-func (m LLM) mapMessages(conversation []proxias.LLMMessage, hasTools bool) []anthropic.MessageParam {
+//
+// The blocks of Claude's tool search are given back only while the request
+// still has the search, each search only while it has every action it loaded:
+// the API refuses the others.
+func (m LLM) mapMessages(
+	conversation []proxias.LLMMessage,
+	hasTools bool,
+	searchable map[string]bool,
+) []anthropic.MessageParam {
+	stale := staleSearches(conversation, searchable)
 	var params []anthropic.MessageParam
 	add := func(role anthropic.MessageParamRole, block anthropic.ContentBlockParamUnion) {
 		last := len(params) - 1
@@ -351,6 +527,16 @@ func (m LLM) mapMessages(conversation []proxias.LLMMessage, hasTools bool) []ant
 					continue
 				}
 				add(role, anthropic.NewRedactedThinkingBlock(part.RedactedThinking))
+			case len(part.Opaque) > 0:
+				if searchable == nil || stale[searchIDOf(part.Opaque)] {
+					continue
+				}
+				var block anthropic.ContentBlockParamUnion
+				raw, ok := claudeBlockFrom(part.Opaque)
+				if !ok || json.Unmarshal(raw, &block) != nil {
+					continue // another adapter's block
+				}
+				add(role, block)
 			case part.ToolCall != nil:
 				if !hasTools {
 					// The API refuses a tool_use block without tools.
