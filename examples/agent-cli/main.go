@@ -340,8 +340,8 @@ func main() {
 			fmt.Fprintln(os.Stderr, err)
 			return
 		}
-		// The events as they come (not the chunks: a text is a thought or the
-		// reply only once its event says so).
+		// The events as they come (not the chunks: a text is the reply only
+		// once its event says so).
 		for update := range stream.Updates() {
 			if update.Err != nil {
 				fmt.Fprintln(os.Stderr, "error:", update.Err)
@@ -357,7 +357,10 @@ func main() {
 					if thought := strings.TrimSpace(thinking.Text); thought != "" {
 						fmt.Printf("\033[2;3mthinking: %s\033[0m\n", thought)
 					}
-				case e.Type == proxias.EventTypeActionRequest || e.Type == proxias.EventTypeActionResult:
+				case e.Type == proxias.EventTypeOpaque:
+					// Only the model's adapter reads it.
+				case e.Type == proxias.EventTypeActionRequest || e.Type == proxias.EventTypeActionResult ||
+					e.Type == proxias.EventTypePlan || e.Type == proxias.EventTypeStrategyChoice:
 					fmt.Printf("\033[2m%s %s\033[0m\n", e.Type, e.Text())
 				case e.Source == agent.AsSource():
 					if text := strings.TrimSpace(e.Text()); text != "" {

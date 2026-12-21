@@ -379,10 +379,10 @@ func scriptedLLM(answers []string) proxias.LLM {
 			stopReason := "end_turn"
 			for i, e := range parseAnswer(answer) {
 				if e.Type != proxias.EventTypeActionRequest {
-					if e.Text() != "" {
+					if text := scriptedText(e); text != "" {
 						content = append(
 							content,
-							map[string]any{"type": "text", "text": e.Text()},
+							map[string]any{"type": "text", "text": text},
 						)
 					}
 					continue
@@ -484,4 +484,15 @@ func parse() {
 	if !flag.Parsed() {
 		flag.Parse()
 	}
+}
+
+// scriptedText is what the scripted model writes for an event of its answer:
+// a thought's text, or the event's.
+func scriptedText(e proxias.Event) string {
+	if e.Type != proxias.EventTypeThought {
+		return e.Text()
+	}
+	var thinking proxias.LLMThinking
+	_ = json.Unmarshal(e.Payload, &thinking) // made by parseAnswer
+	return thinking.Text
 }
