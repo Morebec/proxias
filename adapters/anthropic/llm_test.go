@@ -76,6 +76,7 @@ func TestLLMComplete(t *testing.T) {
 					{File: &proxias.File{Name: "plan.docx", MediaType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", Content: []byte{0x50, 0x4b, 0x03, 0x04, 0x00}}},
 					{File: &proxias.File{Name: "latin.csv", MediaType: "text/csv; charset=iso-8859-1", Content: []byte{0xe9}}},
 					{File: &proxias.File{Name: "index.php", MediaType: "application/x-httpd-php", Content: []byte("<?php echo 1;")}},
+					{File: &proxias.File{Name: "empty.png", MediaType: "image/png"}},
 				}},
 			}},
 			then: []proxias.LLMChunk{{Text: "ok"}, {StopReason: proxias.StopReasonEndTurn}},
@@ -89,7 +90,8 @@ func TestLLMComplete(t *testing.T) {
 					{"type":"text","text":"[file notes.csv, text/csv]\na,b"},
 					{"type":"text","text":"[file plan.docx, application/vnd.openxmlformats-officedocument.wordprocessingml.document, which you cannot open for now]"},
 					{"type":"text","text":"[file latin.csv, text/csv; charset=iso-8859-1, which you cannot open for now]"},
-					{"type":"text","text":"[file index.php, application/x-httpd-php]\n<?php echo 1;"}
+					{"type":"text","text":"[file index.php, application/x-httpd-php]\n<?php echo 1;"},
+					{"type":"text","text":"[file empty.png, image/png, which you cannot open for now]"}
 				]}
 			]`,
 		},
@@ -329,6 +331,35 @@ func TestLLMComplete(t *testing.T) {
 				{"role":"user","content":[{"type":"text","text":"email joe"}]},
 				{"role":"assistant","content":[{"type":"text","text":"An email."}]},
 				{"role":"user","content":[{"type":"text","text":"thanks"}]}
+			]`,
+		},
+		{
+			name:   "GIVEN a tool's result with files, and no tools THEN its files are the user's",
+			status: http.StatusOK,
+			answer: `{"id":"m","type":"message","role":"assistant","model":"m","stop_reason":"end_turn","usage":{},"content":[{"type":"text","text":"ok"}]}`,
+			when: proxias.LLMRequest{Messages: []proxias.LLMMessage{
+				{
+					Role: proxias.LLMMessageRoleUser,
+					Parts: []proxias.LLMPart{
+						{
+							ToolResult: &proxias.LLMToolResult{
+								CallID:  "toolu_0",
+								Content: "completed",
+								Files:   []proxias.File{{Name: "photo.png", MediaType: "image/png", Content: []byte("png")}},
+							},
+						},
+					},
+				},
+			}},
+			then: []proxias.LLMChunk{
+				{Text: "ok"},
+				{StopReason: proxias.StopReasonEndTurn},
+			},
+			messages: `[
+				{"role":"user","content":[
+					{"type":"text","text":"[file photo.png, image/png]"},
+					{"type":"image","source":{"type":"base64","media_type":"image/png","data":"cG5n"}}
+				]}
 			]`,
 		},
 		{

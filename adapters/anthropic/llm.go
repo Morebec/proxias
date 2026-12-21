@@ -347,7 +347,13 @@ func (m LLM) mapMessages(conversation []proxias.LLMMessage, hasTools bool) []ant
 				add(role, anthropic.NewToolUseBlock(part.ToolCall.ID, input, part.ToolCall.Name))
 			case part.ToolResult != nil:
 				if !hasTools {
-					// The API refuses a tool_result block without tools.
+					// The API refuses a tool_result block without tools: its
+					// files are the user's.
+					for _, file := range part.ToolResult.Files {
+						for _, block := range newFileBlocks(file) {
+							add(role, block)
+						}
+					}
 					continue
 				}
 				add(role, newToolResultBlock(*part.ToolResult))
@@ -398,6 +404,8 @@ func newFileBlocks(file proxias.File) []anthropic.ContentBlockParamUnion {
 	named := fmt.Sprintf("[file %s, %s]", file.Name, file.MediaType)
 	mediaType := sanitizeMediaType(file.MediaType)
 	switch {
+	case len(file.Content) == 0:
+		// Nothing to read: the API refuses an empty image or document.
 	case isImage(mediaType):
 		return []anthropic.ContentBlockParamUnion{
 			anthropic.NewTextBlock(named),
