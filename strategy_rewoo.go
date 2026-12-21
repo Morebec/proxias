@@ -329,6 +329,7 @@ func (s ReWOOCognitiveStrategy) solve(
 				Thinking:         chunk.Thinking,
 				Signature:        chunk.Signature,
 				RedactedThinking: chunk.RedactedThinking,
+				Opaque:           chunk.Opaque,
 			}
 			message.Parts = append(message.Parts, thinking)
 		case chunk.Text != "":
