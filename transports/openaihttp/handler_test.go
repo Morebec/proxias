@@ -177,8 +177,15 @@ func TestHandlerChatCompletions(t *testing.T) {
 			told: []string{"user:user hello"},
 		},
 		{
-			name: "WHEN stream AND two messages THEN they are sent as paragraphs",
+			name: "WHEN stream AND two messages THEN they are sent as paragraphs, the thinking left out",
 			turn: []proxias.StreamUpdate{
+				{
+					Chunk: &proxias.StreamChunk{
+						EventID:  "p",
+						Data:     []byte("The user wants mail."),
+						Thinking: true,
+					},
+				},
 				{
 					Chunk: &proxias.StreamChunk{
 						EventID: "p",

@@ -97,6 +97,20 @@ func TestNewLLMMessage(t *testing.T) {
 			},
 		},
 		{
+			name: "GIVEN the agent's thought with a text and other fields THEN it is the assistant's text, a strategy's",
+			given: proxias.Event{
+				Type:    proxias.EventTypeThought,
+				Source:  proxias.NewAgentSource("ada"),
+				Payload: []byte(`{"text":"Check the calendar.","step":1}`),
+			},
+			then: proxias.LLMMessage{
+				Role: proxias.LLMMessageRoleAssistant,
+				Parts: []proxias.LLMPart{
+					{Text: `{"text":"Check the calendar.","step":1}`},
+				},
+			},
+		},
+		{
 			name: "GIVEN the agent's opaque block THEN it is given back as it came",
 			given: proxias.Event{
 				Type:    proxias.EventTypeOpaque,

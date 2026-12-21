@@ -1,6 +1,7 @@
 package proxias
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -214,8 +215,12 @@ func newLLMMessageFromActionRequestEvent(currentAgentSource EventSource, e Event
 // nothing. A strategy's thought (a plan, a choice) is the agent's own words,
 // read like any other event's.
 func newLLMMessageFromThoughtEvent(currentAgentSource EventSource, e Event) LLMMessage {
+	// The model's thinking is an LLMThinking and nothing else: a payload with
+	// other fields is a strategy's.
 	var thinking LLMThinking
-	err := json.Unmarshal(e.Payload, &thinking)
+	decoder := json.NewDecoder(bytes.NewReader(e.Payload))
+	decoder.DisallowUnknownFields()
+	err := decoder.Decode(&thinking)
 	if err != nil || thinking == (LLMThinking{}) {
 		return newLLMMessageFromUnknownEvent(currentAgentSource, e)
 	}

@@ -158,7 +158,8 @@ func (h *handler) complete(w http.ResponseWriter, r *http.Request) {
 	}
 	send(c.chunk(map[string]any{"role": "assistant", "content": ""}, nil))
 	// A text's chunks are held until its event comes, and sent only when it is
-	// a message of the agent (a thought's text is not). The messages of a turn
+	// a message of the agent (a thought's text is not, nor the model's
+	// thinking as it writes it). The messages of a turn
 	// (one written with tool calls, then the last) are paragraphs of the reply.
 	held := map[proxias.EventID][]string{}
 	sentMessage := false
@@ -174,7 +175,7 @@ func (h *handler) complete(w http.ResponseWriter, r *http.Request) {
 			)
 			break
 		}
-		if d.Chunk != nil {
+		if d.Chunk != nil && !d.Chunk.Thinking {
 			held[d.Chunk.EventID] = append(held[d.Chunk.EventID], string(d.Chunk.Data))
 		}
 		for _, e := range d.Events {
