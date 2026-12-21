@@ -142,7 +142,7 @@ func (h *handler) complete(w http.ResponseWriter, r *http.Request) {
 		if updates.StopReason() == proxias.StopReasonContentFilter {
 			finish = "content_filter"
 		}
-		h.write(w, http.StatusOK, c.whole(ended.Events()[len(s.Events()):], finish))
+		h.write(w, http.StatusOK, c.whole(ended.Events()[len(s.Events()):], agent.AsSource(), finish))
 		return
 	}
 
@@ -268,10 +268,10 @@ const messageSeparator = "\n\n"
 
 // whole is the chat.completion of the events, the texts of the agent's
 // messages as paragraphs, ended for the finish reason.
-func (c completion) whole(events []proxias.Event, finish string) map[string]any {
+func (c completion) whole(events []proxias.Event, agent proxias.EventSource, finish string) map[string]any {
 	var messages []string
 	for _, e := range events {
-		if e.Type == proxias.EventTypeMessage && e.HasSourceType(proxias.EventSourceTypeAgent) && e.Text() != "" {
+		if e.Type == proxias.EventTypeMessage && e.Source == agent && e.Text() != "" {
 			messages = append(messages, e.Text())
 		}
 	}

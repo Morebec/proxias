@@ -1,7 +1,6 @@
 package proxias
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -215,15 +214,21 @@ func newLLMMessageFromActionRequestEvent(currentAgentSource EventSource, e Event
 // nothing. A strategy's thought (a plan, a choice) is the agent's own words,
 // read like any other event's.
 func newLLMMessageFromThoughtEvent(currentAgentSource EventSource, e Event) LLMMessage {
-	// The model's thinking is an LLMThinking and nothing else: a payload with
-	// other fields is a strategy's.
-	var thinking LLMThinking
-	decoder := json.NewDecoder(bytes.NewReader(e.Payload))
-	decoder.DisallowUnknownFields()
-	err := decoder.Decode(&thinking)
-	if err != nil || thinking == (LLMThinking{}) {
+	// The model's thinking is an LLMThinking, as NewThoughtEvent writes it, and
+	// nothing else: a payload with other keys (in another case too) is a
+	// strategy's.
+	var fields map[string]json.RawMessage
+	err := json.Unmarshal(e.Payload, &fields)
+	if err != nil || len(fields) == 0 {
 		return newLLMMessageFromUnknownEvent(currentAgentSource, e)
 	}
+	for key := range fields {
+		if key != "Text" && key != "Signature" && key != "Redacted" {
+			return newLLMMessageFromUnknownEvent(currentAgentSource, e)
+		}
+	}
+	var thinking LLMThinking
+	_ = json.Unmarshal(e.Payload, &thinking) // its keys are LLMThinking's
 	if e.Source != currentAgentSource {
 		return LLMMessage{Role: LLMMessageRoleUser, Parts: []LLMPart{}}
 	}
@@ -349,7 +354,7 @@ func NewEventsFromLLMMessage(currentAgentSource EventSource, m LLMMessage) []Eve
 func newThoughtEventsFromLLMMessage(currentAgentSource EventSource, m LLMMessage) []Event {
 	var events []Event
 	for _, part := range m.Parts {
-		if part.Thinking != nil {
+		if part.Thinking != nil && *part.Thinking != (LLMThinking{}) {
 			events = append(events, NewThoughtEvent(currentAgentSource, *part.Thinking))
 		}
 		if len(part.Opaque) > 0 {

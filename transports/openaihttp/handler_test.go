@@ -153,7 +153,7 @@ func TestHandlerChatCompletions(t *testing.T) {
 			told: []string{"user:user hello"},
 		},
 		{
-			name: "WHEN the agent writes a message with its tool calls, then its answer THEN the reply has both as paragraphs",
+			name: "WHEN the agent writes a message with its tool calls, then its answer THEN the reply has both as paragraphs, and no other agent's",
 			turn: []proxias.StreamUpdate{
 				{
 					Events: []proxias.Event{
@@ -161,6 +161,11 @@ func TestHandlerChatCompletions(t *testing.T) {
 							proxias.EventTypeMessage,
 							proxias.NewAgentSource("ada"),
 							[]byte("I will email Joe."),
+						),
+						proxias.NewEvent(
+							proxias.EventTypeMessage,
+							proxias.NewAgentSource("bob"),
+							[]byte("Bob here."),
 						),
 						proxias.NewEvent(
 							proxias.EventTypeMessage,

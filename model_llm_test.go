@@ -97,16 +97,16 @@ func TestNewLLMMessage(t *testing.T) {
 			},
 		},
 		{
-			name: "GIVEN the agent's thought with a text and other fields THEN it is the assistant's text, a strategy's",
+			name: "GIVEN the agent's thought with keys other than LLMThinking's THEN it is the assistant's text, a strategy's",
 			given: proxias.Event{
 				Type:    proxias.EventTypeThought,
 				Source:  proxias.NewAgentSource("ada"),
-				Payload: []byte(`{"text":"Check the calendar.","step":1}`),
+				Payload: []byte(`{"text":"Check the calendar."}`),
 			},
 			then: proxias.LLMMessage{
 				Role: proxias.LLMMessageRoleAssistant,
 				Parts: []proxias.LLMPart{
-					{Text: `{"text":"Check the calendar.","step":1}`},
+					{Text: `{"text":"Check the calendar."}`},
 				},
 			},
 		},
@@ -439,6 +439,19 @@ func TestNewEventsFromLLMMessage(t *testing.T) {
 			},
 			then: []string{
 				"message agent:ada ",
+			},
+		},
+		{
+			name: "GIVEN empty thinking THEN no thought",
+			given: proxias.LLMMessage{
+				Role: proxias.LLMMessageRoleAssistant,
+				Parts: []proxias.LLMPart{
+					{Thinking: &proxias.LLMThinking{}},
+					{Text: "Hello John."},
+				},
+			},
+			then: []string{
+				"message agent:ada Hello John.",
 			},
 		},
 		{
