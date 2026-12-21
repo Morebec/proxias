@@ -74,6 +74,11 @@ func main() {
   what wraps each of its turns (`Middleware`). It holds no session: one agent serves any number of them.
 - **Session and events:** a session is the immutable trace of an agent's experience, a list of `Event`s: messages from
   people, agents and systems, thoughts, action requests and their results, anything the app appends. The app keeps it.
+  A message holds files too (`NewMessageEvent(source, text, files...)`): each adapter gives a user's files to its model
+  as it reads them (images, PDFs, any content that reads as text); Anthropic's gives only the name of any other file,
+  OpenAI's sends it as a file part for the vendor to read or refuse. Which files a model opens, and how large, is its
+  vendor's call: the adapters check no size. An action's result holds files
+  the same way (`ActionExecutionResult.Files`), to read one on demand.
   When the agent reads it back, everything it wrote is the model's own (role assistant). Two event types exist only
   because some vendors require them in a tool loop:
   - `cognition.thought`: a thought of the agent. The model's thinking is kept whole (`LLMThinking`): some vendors sign

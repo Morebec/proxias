@@ -158,6 +158,8 @@ func (s System1StrategySelector) Select(
 	}
 	llmRequest := NewLLMRequestFromSession(inv.Agent.AsSource(), inv.Session)
 	llmRequest.Messages = slices.Insert(llmRequest.Messages, 0, agentInstructions)
+	// System1 reads the state as text: a file's content would be base64 there.
+	llmRequest.Messages = replaceFilesWithNames(llmRequest.Messages)
 	state, err := json.Marshal(llmRequest)
 	if err != nil {
 		return "", err
@@ -187,4 +189,34 @@ func (s System1StrategySelector) Select(
 		return "", nil
 	}
 	return choice.Choice, nil
+}
+
+// replaceFilesWithNames returns the messages with each file replaced by its
+// name and media type, the messages given unchanged.
+func replaceFilesWithNames(messages []LLMMessage) []LLMMessage {
+	replaced := make([]LLMMessage, 0, len(messages))
+	for _, message := range messages {
+		parts := make([]LLMPart, 0, len(message.Parts))
+		for _, part := range message.Parts {
+			switch {
+			case part.File != nil:
+				part = LLMPart{Text: fileName(*part.File)}
+			case part.ToolResult != nil && len(part.ToolResult.Files) > 0:
+				result := *part.ToolResult
+				for _, file := range result.Files {
+					result.Content += "\n" + fileName(file)
+				}
+				result.Files = nil
+				part.ToolResult = &result
+			}
+			parts = append(parts, part)
+		}
+		message.Parts = parts
+		replaced = append(replaced, message)
+	}
+	return replaced
+}
+
+func fileName(file File) string {
+	return fmt.Sprintf("[file %s, %s]", file.Name, file.MediaType)
 }
