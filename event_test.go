@@ -1,6 +1,7 @@
 package proxias_test
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -156,19 +157,26 @@ func TestNewActionEvents(t *testing.T) {
 			err: "send_email",
 		},
 		{
-			name: "GIVEN a chunk of thinking THEN it is the thought event of the source, its thinking whole",
+			name: "GIVEN thinking THEN it is the thought event of the source, its thinking whole",
 			when: func() (proxias.Event, error) {
-				chunk := proxias.LLMChunk{
-					Text:      "ignored",
-					Thinking:  "The user greets me.",
-					Signature: "sig",
-				}
-				return proxias.NewThoughtEvent(proxias.NewAgentSource("ada"), chunk), nil
+				thinking := proxias.LLMThinking{Text: "The user greets me.", Signature: "sig"}
+				return proxias.NewThoughtEvent(proxias.NewAgentSource("ada"), thinking), nil
 			},
 			then: []string{
 				"cognition.thought",
 				"agent:ada",
-				`{"Text":"","ToolCall":null,"Thinking":"The user greets me.","Signature":"sig","RedactedThinking":""}`,
+				`{"Text":"The user greets me.","Signature":"sig"}`,
+			},
+		},
+		{
+			name: "GIVEN an opaque block THEN it is the opaque event of the source, the block its payload",
+			when: func() (proxias.Event, error) {
+				return proxias.NewOpaqueEvent(proxias.NewAgentSource("ada"), json.RawMessage(`{"type":"search"}`)), nil
+			},
+			then: []string{
+				"llm.opaque",
+				"agent:ada",
+				`{"type":"search"}`,
 			},
 		},
 	}

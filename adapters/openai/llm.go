@@ -139,8 +139,8 @@ func (m LLM) askWithDeferred(
 				acted = true
 			case chunk.ToolCall != nil:
 				acted = true
-			case chunk.Thinking != "":
-				reasoning.WriteString(chunk.Thinking)
+			case chunk.Thinking != nil:
+				reasoning.WriteString(chunk.Thinking.Text)
 			case chunk.Text != "":
 				if spoke && text.Len() == 0 {
 					// The text of an earlier round ended a paragraph.
@@ -165,7 +165,10 @@ func (m LLM) askWithDeferred(
 		}
 		spoke = spoke || text.Len() > 0
 
-		said := []proxias.LLMPart{{Thinking: reasoning.String()}, {Text: text.String()}}
+		said := []proxias.LLMPart{{Text: text.String()}}
+		if reasoning.Len() > 0 {
+			said = append([]proxias.LLMPart{{Thinking: &proxias.LLMThinking{Text: reasoning.String()}}}, said...)
+		}
 		conversation = append(slices.Clip(conversation), proxias.LLMMessage{
 			Role:  proxias.LLMMessageRoleAssistant,
 			Parts: slices.Concat(said, answer),
@@ -231,7 +234,7 @@ func (m LLM) complete(
 		var thinking string
 		err := json.Unmarshal([]byte(reasoning.Raw()), &thinking)
 		if err == nil && thinking != "" {
-			if !yield(proxias.LLMChunk{Thinking: thinking}, nil) {
+			if !yield(proxias.LLMChunk{Thinking: &proxias.LLMThinking{Text: thinking}}, nil) {
 				return
 			}
 		}
@@ -410,10 +413,10 @@ func (m LLM) messages(
 					answers = append(answers, openai.ToolMessage(exchange.Answer, exchange.CallID))
 				}
 				switch {
-				case part.Signature != "" || part.RedactedThinking != "":
+				case part.Thinking != nil && (part.Thinking.Signature != "" || part.Thinking.Redacted != ""):
 					// Another vendor's thinking (Claude's): meaningless here.
-				case part.Thinking != "":
-					reasoning = append(reasoning, part.Thinking)
+				case part.Thinking != nil && part.Thinking.Text != "":
+					reasoning = append(reasoning, part.Thinking.Text)
 				case part.ToolCall != nil:
 					input := part.ToolCall.Input
 					if input == nil {

@@ -353,9 +353,9 @@ func main() {
 					// The model's thinking is kept whole, as JSON: its text is
 					// what to show.
 					thought := e.Text()
-					var thinking proxias.LLMChunk
-					if json.Unmarshal(e.Payload, &thinking) == nil && thinking.Thinking != "" {
-						thought = thinking.Thinking
+					var thinking proxias.LLMThinking
+					if json.Unmarshal(e.Payload, &thinking) == nil && thinking.Text != "" {
+						thought = thinking.Text
 					}
 					if thought = strings.TrimSpace(thought); thought != "" {
 						fmt.Printf("\033[2;3mthinking: %s\033[0m\n", thought)

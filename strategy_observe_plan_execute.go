@@ -269,14 +269,10 @@ func (s ObservePlanExecuteCognitiveStrategy) report(
 			return
 		case chunk.StopReason != "":
 			stop = chunk.StopReason
-		case chunk.isThinking():
-			thinking := LLMPart{
-				Thinking:         chunk.Thinking,
-				Signature:        chunk.Signature,
-				RedactedThinking: chunk.RedactedThinking,
-				Opaque:           chunk.Opaque,
-			}
-			message.Parts = append(message.Parts, thinking)
+		case chunk.Thinking != nil:
+			message.Parts = append(message.Parts, LLMPart{Thinking: chunk.Thinking})
+		case len(chunk.Opaque) > 0:
+			message.Parts = append(message.Parts, LLMPart{Opaque: chunk.Opaque})
 		case chunk.Text != "":
 			text.WriteString(chunk.Text)
 			update := StreamUpdate{
