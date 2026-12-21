@@ -422,15 +422,27 @@ func (m LLM) deltaChunkOf(delta anthropic.RawContentBlockDeltaUnion) (proxias.LL
 	return proxias.LLMChunk{}, false
 }
 
+// newThinkingBlock is thinking as Claude's block, and false for thinking
+// Claude did not sign: it takes back only its own.
+func newThinkingBlock(thinking proxias.LLMThinking) (anthropic.ContentBlockParamUnion, bool) {
+	switch {
+	case thinking.Redacted != "":
+		return anthropic.NewRedactedThinkingBlock(thinking.Redacted), true
+	case thinking.Signature != "":
+		return anthropic.NewThinkingBlock(thinking.Signature, thinking.Text), true
+	}
+	return anthropic.ContentBlockParamUnion{}, false
+}
+
 // chunkOf is a block of Claude's answer as a chunk, and false for a block
 // that is none (an unknown type).
 func (m LLM) chunkOf(block anthropic.ContentBlockUnion) (proxias.LLMChunk, bool, error) {
 	var chunk proxias.LLMChunk
 	switch b := block.AsAny().(type) {
 	case anthropic.ThinkingBlock:
-		chunk.Thinking, chunk.Signature = b.Thinking, b.Signature
+		chunk.Thinking = &proxias.LLMThinking{Text: b.Thinking, Signature: b.Signature}
 	case anthropic.RedactedThinkingBlock:
-		chunk.RedactedThinking = b.Data
+		chunk.Thinking = &proxias.LLMThinking{Redacted: b.Data}
 	case anthropic.TextBlock:
 		chunk.Text = b.Text
 	case anthropic.ServerToolUseBlock, anthropic.ToolSearchToolResultBlock:
@@ -519,18 +531,14 @@ func (m LLM) mapMessages(
 		}
 		for _, part := range message.Parts {
 			switch {
-			case part.Signature != "":
+			case part.Thinking != nil:
 				if i < first || i >= end {
 					// The API refuses thinking signed in another call.
 					continue
 				}
-				add(role, anthropic.NewThinkingBlock(part.Signature, part.Thinking))
-			case part.RedactedThinking != "":
-				if i < first || i >= end {
-					// The API refuses thinking signed in another call.
-					continue
+				if block, ok := newThinkingBlock(*part.Thinking); ok {
+					add(role, block)
 				}
-				add(role, anthropic.NewRedactedThinkingBlock(part.RedactedThinking))
 			case len(part.Opaque) > 0:
 				if searchable == nil || stale[searchIDOf(part.Opaque)] {
 					continue

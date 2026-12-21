@@ -16,6 +16,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -141,7 +142,7 @@ func (h *handler) complete(w http.ResponseWriter, r *http.Request) {
 		if updates.StopReason() == proxias.StopReasonContentFilter {
 			finish = "content_filter"
 		}
-		h.write(w, http.StatusOK, c.whole(ended.Events()[len(s.Events()):], finish))
+		h.write(w, http.StatusOK, c.whole(ended.Events()[len(s.Events()):], agent.AsSource(), finish))
 		return
 	}
 
@@ -157,9 +158,11 @@ func (h *handler) complete(w http.ResponseWriter, r *http.Request) {
 	}
 	send(c.chunk(map[string]any{"role": "assistant", "content": ""}, nil))
 	// A text's chunks are held until its event comes, and sent only when it is
-	// a reply: a text the model followed
-	// with tool calls is a thought.
+	// a message of the agent (a thought's text is not, nor the model's
+	// thinking as it writes it). The messages of a turn
+	// (one written with tool calls, then the last) are paragraphs of the reply.
 	held := map[proxias.EventID][]string{}
+	sentMessage := false
 	for d := range updates.Updates() {
 		if d.Err != nil {
 			send(
@@ -172,7 +175,7 @@ func (h *handler) complete(w http.ResponseWriter, r *http.Request) {
 			)
 			break
 		}
-		if d.Chunk != nil {
+		if d.Chunk != nil && !d.Chunk.Thinking {
 			held[d.Chunk.EventID] = append(held[d.Chunk.EventID], string(d.Chunk.Data))
 		}
 		for _, e := range d.Events {
@@ -183,6 +186,13 @@ func (h *handler) complete(w http.ResponseWriter, r *http.Request) {
 			if !ok && e.Text() != "" {
 				texts = []string{e.Text()}
 			}
+			if len(texts) == 0 {
+				continue
+			}
+			if sentMessage {
+				send(c.chunk(map[string]any{"content": messageSeparator}, nil))
+			}
+			sentMessage = true
 			for _, text := range texts {
 				send(c.chunk(map[string]any{"content": text}, nil))
 			}
@@ -253,15 +263,19 @@ type completion struct {
 	Model   string
 }
 
-// whole is the chat.completion of the events, the text of the last message of
-// an agent, ended for the finish reason.
-func (c completion) whole(events []proxias.Event, finish string) map[string]any {
-	reply := ""
+// messageSeparator separates the messages of a turn in its reply.
+const messageSeparator = "\n\n"
+
+// whole is the chat.completion of the events, the texts of the agent's
+// messages as paragraphs, ended for the finish reason.
+func (c completion) whole(events []proxias.Event, agent proxias.EventSource, finish string) map[string]any {
+	var messages []string
 	for _, e := range events {
-		if e.Type == proxias.EventTypeMessage && e.HasSourceType(proxias.EventSourceTypeAgent) {
-			reply = e.Text()
+		if e.Type == proxias.EventTypeMessage && e.Source == agent && e.Text() != "" {
+			messages = append(messages, e.Text())
 		}
 	}
+	reply := strings.Join(messages, messageSeparator)
 	return map[string]any{
 		"id":      c.ID,
 		"object":  "chat.completion",

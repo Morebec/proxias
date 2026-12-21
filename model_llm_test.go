@@ -20,12 +20,12 @@ func TestNewLLMMessage(t *testing.T) {
 			given: proxias.Event{
 				Type:    proxias.EventTypeThought,
 				Source:  proxias.NewAgentSource("ada"),
-				Payload: []byte(`{"Thinking":"The user greets me."}`),
+				Payload: []byte(`{"Text":"The user greets me."}`),
 			},
 			then: proxias.LLMMessage{
 				Role: proxias.LLMMessageRoleAssistant,
 				Parts: []proxias.LLMPart{
-					{Thinking: "The user greets me."},
+					{Thinking: &proxias.LLMThinking{Text: "The user greets me."}},
 				},
 			},
 		},
@@ -87,40 +87,92 @@ func TestNewLLMMessage(t *testing.T) {
 				Type:   proxias.EventTypeThought,
 				Source: proxias.NewAgentSource("ada"),
 				Payload: []byte(
-					`{"Thinking":"An email to joe.","Signature":"sig1"}`,
+					`{"Text":"An email to joe.","Signature":"sig1"}`,
 				),
 			},
 			then: proxias.LLMMessage{
 				Role: proxias.LLMMessageRoleAssistant,
 				Parts: []proxias.LLMPart{
-					{Thinking: "An email to joe.", Signature: "sig1"},
+					{Thinking: &proxias.LLMThinking{Text: "An email to joe.", Signature: "sig1"}},
 				},
 			},
 		},
 		{
-			name: "GIVEN the agent's thought in words THEN it is the assistant's text",
+			name: "GIVEN the agent's plan, a strategy's thought THEN it is the assistant's text",
 			given: proxias.Event{
 				Type:    proxias.EventTypeThought,
 				Source:  proxias.NewAgentSource("ada"),
-				Payload: []byte("An email."),
+				Payload: []byte(`{"steps":[]}`),
 			},
 			then: proxias.LLMMessage{
 				Role: proxias.LLMMessageRoleAssistant,
 				Parts: []proxias.LLMPart{
-					{Text: "An email."},
+					{Text: `{"steps":[]}`},
 				},
 			},
 		},
 		{
-			name: "GIVEN the agent's thought of an opaque block THEN the block, given back as it came",
+			name: "GIVEN the agent's thought with keys other than LLMThinking's THEN it is the assistant's text, a strategy's",
 			given: proxias.Event{
 				Type:    proxias.EventTypeThought,
 				Source:  proxias.NewAgentSource("ada"),
-				Payload: []byte(`{"Opaque":{"type":"server_tool_use"}}`),
+				Payload: []byte(`{"text":"Check the calendar."}`),
+			},
+			then: proxias.LLMMessage{
+				Role: proxias.LLMMessageRoleAssistant,
+				Parts: []proxias.LLMPart{
+					{Text: `{"text":"Check the calendar."}`},
+				},
+			},
+		},
+		{
+			name: "GIVEN the agent's opaque block THEN it is given back as it came",
+			given: proxias.Event{
+				Type:    proxias.EventTypeOpaque,
+				Source:  proxias.NewAgentSource("ada"),
+				Payload: []byte(`{"type":"server_tool_use"}`),
 			},
 			then: proxias.LLMMessage{
 				Role:  proxias.LLMMessageRoleAssistant,
 				Parts: []proxias.LLMPart{{Opaque: json.RawMessage(`{"type":"server_tool_use"}`)}},
+			},
+		},
+		{
+			name: "GIVEN another agent's thinking THEN nothing: it means nothing to this model",
+			given: proxias.Event{
+				Type:    proxias.EventTypeThought,
+				Source:  proxias.NewAgentSource("bob"),
+				Payload: []byte(`{"Text":"Bob thinks."}`),
+			},
+			then: proxias.LLMMessage{
+				Role:  proxias.LLMMessageRoleUser,
+				Parts: []proxias.LLMPart{},
+			},
+		},
+		{
+			name: "GIVEN another agent's plan THEN it is the user's text, tagged",
+			given: proxias.Event{
+				Type:    proxias.EventTypeThought,
+				Source:  proxias.NewAgentSource("bob"),
+				Payload: []byte(`{"steps":[]}`),
+			},
+			then: proxias.LLMMessage{
+				Role: proxias.LLMMessageRoleUser,
+				Parts: []proxias.LLMPart{
+					{Text: `[cognition.thought from agent:bob] {"steps":[]}`},
+				},
+			},
+		},
+		{
+			name: "GIVEN another agent's opaque block THEN nothing: it means nothing to this model",
+			given: proxias.Event{
+				Type:    proxias.EventTypeOpaque,
+				Source:  proxias.NewAgentSource("bob"),
+				Payload: []byte(`{"type":"server_tool_use"}`),
+			},
+			then: proxias.LLMMessage{
+				Role:  proxias.LLMMessageRoleUser,
+				Parts: []proxias.LLMPart{},
 			},
 		},
 		{
@@ -427,26 +479,38 @@ func TestNewEventsFromLLMMessage(t *testing.T) {
 			},
 		},
 		{
+			name: "GIVEN empty thinking THEN no thought",
+			given: proxias.LLMMessage{
+				Role: proxias.LLMMessageRoleAssistant,
+				Parts: []proxias.LLMPart{
+					{Thinking: &proxias.LLMThinking{}},
+					{Text: "Hello John."},
+				},
+			},
+			then: []string{
+				"message agent:ada Hello John.",
+			},
+		},
+		{
 			name: "GIVEN thinking, signed and redacted, then text THEN the thoughts, kept whole, come before the message",
 			given: proxias.LLMMessage{
 				Role: proxias.LLMMessageRoleAssistant,
 				Parts: []proxias.LLMPart{
 					{
-						Thinking:  "The user greets me.",
-						Signature: "sig",
+						Thinking: &proxias.LLMThinking{Text: "The user greets me.", Signature: "sig"},
 					},
-					{RedactedThinking: "secret"},
+					{Thinking: &proxias.LLMThinking{Redacted: "secret"}},
 					{Text: "Hello John."},
 				},
 			},
 			then: []string{
-				`cognition.thought agent:ada {"Text":"","ToolCall":null,"Thinking":"The user greets me.","Signature":"sig","RedactedThinking":""}`,
-				`cognition.thought agent:ada {"Text":"","ToolCall":null,"Thinking":"","Signature":"","RedactedThinking":"secret"}`,
+				`cognition.thought agent:ada {"Text":"The user greets me.","Signature":"sig"}`,
+				`cognition.thought agent:ada {"Redacted":"secret"}`,
 				"message agent:ada Hello John.",
 			},
 		},
 		{
-			name: "GIVEN text and tool calls THEN the text is a thought, before the requests of the calls' IDs",
+			name: "GIVEN text and tool calls THEN the text is a message, before the requests of the calls' IDs",
 			given: proxias.LLMMessage{
 				Role: proxias.LLMMessageRoleAssistant,
 				Parts: []proxias.LLMPart{
@@ -469,7 +533,7 @@ func TestNewEventsFromLLMMessage(t *testing.T) {
 				},
 			},
 			then: []string{
-				"cognition.thought agent:ada An email, and a page.",
+				"message agent:ada An email, and a page.",
 				`action.request agent:ada toolu_1 {"action_id":"send_email","params":{"to":"joe"}}`,
 				`action.request agent:ada toolu_2 {"action_id":"page_oncall"}`,
 			},
@@ -488,7 +552,7 @@ func TestNewEventsFromLLMMessage(t *testing.T) {
 			},
 		},
 		{
-			name: "GIVEN a message of an ID, with a tool call THEN its text is a thought of that ID",
+			name: "GIVEN a message of an ID, with a tool call THEN its text is a message of that ID",
 			given: proxias.LLMMessage{
 				ID:   "m1",
 				Role: proxias.LLMMessageRoleAssistant,
@@ -503,7 +567,7 @@ func TestNewEventsFromLLMMessage(t *testing.T) {
 				},
 			},
 			then: []string{
-				"cognition.thought agent:ada m1 An email.",
+				"message agent:ada m1 An email.",
 				`action.request agent:ada toolu_1 {"action_id":"send_email"}`,
 			},
 		},
@@ -513,8 +577,7 @@ func TestNewEventsFromLLMMessage(t *testing.T) {
 				Role: proxias.LLMMessageRoleAssistant,
 				Parts: []proxias.LLMPart{
 					{
-						Thinking:  "John wants an email.",
-						Signature: "sig",
+						Thinking: &proxias.LLMThinking{Text: "John wants an email.", Signature: "sig"},
 					},
 					{
 						ToolCall: &proxias.LLMToolCall{
@@ -526,12 +589,12 @@ func TestNewEventsFromLLMMessage(t *testing.T) {
 				},
 			},
 			then: []string{
-				`cognition.thought agent:ada {"Text":"","ToolCall":null,"Thinking":"John wants an email.","Signature":"sig","RedactedThinking":""}`,
+				`cognition.thought agent:ada {"Text":"John wants an email.","Signature":"sig"}`,
 				`action.request agent:ada toolu_1 {"action_id":"send_email"}`,
 			},
 		},
 		{
-			name: "GIVEN an opaque block and a tool call THEN the block is a thought, kept whole, then the request",
+			name: "GIVEN an opaque block and a tool call THEN the block is an opaque event, kept whole, then the request",
 			given: proxias.LLMMessage{
 				Role: proxias.LLMMessageRoleAssistant,
 				Parts: []proxias.LLMPart{
@@ -545,7 +608,7 @@ func TestNewEventsFromLLMMessage(t *testing.T) {
 				},
 			},
 			then: []string{
-				`cognition.thought agent:ada {"Text":"","ToolCall":null,"Thinking":"","Signature":"","RedactedThinking":"","Opaque":{"type":"server_tool_use"}}`,
+				`llm.opaque agent:ada {"type":"server_tool_use"}`,
 				`action.request agent:ada toolu_1 {"action_id":"send_email"}`,
 			},
 		},

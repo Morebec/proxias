@@ -20,9 +20,17 @@ const (
 	// EventTypeMessage represents a message sent by a given source.
 	EventTypeMessage EventType = "message"
 
-	// EventTypeThought represents a thought emitted by an event source (mostly
-	// agents for chain of thought).
+	// EventTypeThought is a thought of an agent, not shown as a reply: the
+	// model's thinking, its payload an LLMThinking as JSON (NewThoughtEvent),
+	// kept whole to be given back as it came, or a strategy's thought (a plan,
+	// a choice), its payload the strategy's own.
 	EventTypeThought EventType = "cognition.thought"
+
+	// EventTypeOpaque is a block of a model's answer that only the adapter
+	// that made it reads (see LLMPart.Opaque). Its payload is the block. It
+	// exists because some vendors expect such blocks back, unchanged, in the
+	// rest of a tool loop.
+	EventTypeOpaque EventType = "llm.opaque"
 
 	// EventTypeActionRequest is an action the agent asks its execution layer
 	// for. Its payload is an
@@ -154,18 +162,17 @@ func NewActionExecutionResultEvent(source EventSource, res ActionExecutionResult
 }
 
 // NewThoughtEvent returns the event of the model's thinking, of the source,
-// kept whole (its thinking and signature, or its redacted thinking), to be
-// given back as it came.
-func NewThoughtEvent(source EventSource, chunk LLMChunk) Event {
-	thinking := LLMChunk{
-		Thinking:         chunk.Thinking,
-		Signature:        chunk.Signature,
-		RedactedThinking: chunk.RedactedThinking,
-		Opaque:           chunk.Opaque,
-	}
+// kept whole, to be given back as it came.
+func NewThoughtEvent(source EventSource, thinking LLMThinking) Event {
 	payload, _ := json.Marshal(thinking) // strings marshal
 
 	return NewEvent(EventTypeThought, source, payload)
+}
+
+// NewOpaqueEvent returns the event of an opaque block of the model's answer,
+// of the source, to be given back as it came.
+func NewOpaqueEvent(source EventSource, block json.RawMessage) Event {
+	return NewEvent(EventTypeOpaque, source, block)
 }
 
 // Text is the payload as text.

@@ -78,29 +78,34 @@ type LLMMessage struct {
 }
 
 // LLMPart is a part of a message: text, a file, a tool call, a tool's result,
-// the model's thinking, or an opaque block. Thinking, RedactedThinking and Opaque
-// are given back to the model exactly as it gave them.
+// the model's thinking, or an opaque block.
 type LLMPart struct {
 	Text       string
 	File       *File
 	ToolCall   *LLMToolCall
 	ToolResult *LLMToolResult
-	// Thinking is the reasoning a model writes before it answers, in plain
-	// text, when thinking is on.
-	Thinking string
-	// Signature is what the provider computed over Thinking, so that it can
-	// check the thinking was not changed when it is given back (a model in a
-	// tool loop needs its thinking back). It belongs to its Thinking, and is
-	// empty when the provider signs none.
-	Signature string
-	// RedactedThinking is thinking the provider encrypted instead of showing
-	// (its safety systems flagged it): unreadable, it is only given back.
-	RedactedThinking string
+	Thinking   *LLMThinking
 	// Opaque is a block of the model's answer that Proxias does not model and
 	// only the adapter that made it reads, such as a search for actions done
-	// by the provider. Each adapter marks its own blocks and skips the
-	// others'.
+	// by the provider. It is given back to the model exactly as it came. Each
+	// adapter marks its own blocks and skips the others'.
 	Opaque json.RawMessage `json:",omitempty"`
+}
+
+// LLMThinking is the reasoning a model writes before it answers, when thinking
+// is on. It is given back to the model exactly as it came: a model in a tool
+// loop needs its thinking back.
+type LLMThinking struct {
+	// Text is the reasoning, in plain text.
+	Text string `json:",omitempty"`
+	// Signature is what the provider computed over Text, so that it can check
+	// the thinking was not changed when it is given back. It is empty when
+	// the provider signs none.
+	Signature string `json:",omitempty"`
+	// Redacted is thinking the provider encrypted instead of showing (its
+	// safety systems flagged it), with no Text: unreadable, it is only given
+	// back.
+	Redacted string `json:",omitempty"`
 }
 
 // LLMToolCall is a model's call of a tool: an action request.
@@ -121,23 +126,15 @@ type LLMToolResult struct {
 // LLMChunk is a piece of what an LLM streams: a piece of text, a piece of
 // thinking as the model writes it (ThinkingDelta, only to be shown: the whole
 // block follows), or a whole block: a tool call, thinking, or an opaque block
-// (fields as in LLMPart). When the model stopped (it did not ask for tool
-// calls), the last chunk says why (StopReason), and only that.
+// (as in LLMPart). When the model stopped (it did not ask for tool calls), the
+// last chunk says why (StopReason), and only that.
 type LLMChunk struct {
-	Text             string
-	ThinkingDelta    string `json:",omitempty"`
-	ToolCall         *LLMToolCall
-	Thinking         string
-	Signature        string
-	RedactedThinking string
-	Opaque           json.RawMessage `json:",omitempty"`
-	StopReason       StopReason      `json:",omitempty"`
-}
-
-// isThinking tells whether the chunk is a block kept whole: thinking, signed or
-// not, or an opaque block.
-func (c LLMChunk) isThinking() bool {
-	return c.Thinking != "" || c.Signature != "" || c.RedactedThinking != "" || len(c.Opaque) > 0
+	Text          string
+	ThinkingDelta string `json:",omitempty"`
+	ToolCall      *LLMToolCall
+	Thinking      *LLMThinking    `json:",omitempty"`
+	Opaque        json.RawMessage `json:",omitempty"`
+	StopReason    StopReason      `json:",omitempty"`
 }
 
 // NewLLMRequestFromSession creates an LLMRequest from a session.
@@ -166,6 +163,8 @@ func NewLLMMessageFromEvent(currentAgentSource EventSource, e Event) LLMMessage 
 		return newLLMMessageFromActionResultEvent(e)
 	case EventTypeThought:
 		return newLLMMessageFromThoughtEvent(currentAgentSource, e)
+	case EventTypeOpaque:
+		return newLLMMessageFromOpaqueEvent(currentAgentSource, e)
 	case EventTypeMessage:
 		return newLLMMessageFromMessageEvent(currentAgentSource, e)
 	default:
@@ -213,40 +212,46 @@ func newLLMMessageFromActionRequestEvent(currentAgentSource EventSource, e Event
 	}
 }
 
-// newLLMMessageFromThoughtEvent: the current agent's signed thinking is given back
-// as
-// it came, its other thoughts are its text; another's thought is the user's
-// text, tagged.
+// newLLMMessageFromThoughtEvent: the model's thinking is given back to the
+// current agent as it came, and means nothing to another's model, which gets
+// nothing. A strategy's thought (a plan, a choice) is the agent's own words,
+// read like any other event's.
 func newLLMMessageFromThoughtEvent(currentAgentSource EventSource, e Event) LLMMessage {
+	// The model's thinking is an LLMThinking, as NewThoughtEvent writes it, and
+	// nothing else: a payload with other keys (in another case too) is a
+	// strategy's.
+	var fields map[string]json.RawMessage
+	err := json.Unmarshal(e.Payload, &fields)
+	if err != nil || len(fields) == 0 {
+		return newLLMMessageFromUnknownEvent(currentAgentSource, e)
+	}
+	for key := range fields {
+		if key != "Text" && key != "Signature" && key != "Redacted" {
+			return newLLMMessageFromUnknownEvent(currentAgentSource, e)
+		}
+	}
+	var thinking LLMThinking
+	_ = json.Unmarshal(e.Payload, &thinking) // its keys are LLMThinking's
 	if e.Source != currentAgentSource {
-		return LLMMessage{
-			Role: LLMMessageRoleUser,
-			Parts: []LLMPart{
-				{Text: externalTextPayload(e)},
-			},
-		}
+		return LLMMessage{Role: LLMMessageRoleUser, Parts: []LLMPart{}}
 	}
 
-	var chunk LLMChunk
-	err := json.Unmarshal(e.Payload, &chunk)
-	if err != nil || !chunk.isThinking() {
-		return LLMMessage{
-			Role: LLMMessageRoleAssistant,
-			Parts: []LLMPart{
-				{Text: e.Text()},
-			},
-		}
-	}
-
-	part := LLMPart{
-		Thinking:         chunk.Thinking,
-		Signature:        chunk.Signature,
-		RedactedThinking: chunk.RedactedThinking,
-		Opaque:           chunk.Opaque,
-	}
 	return LLMMessage{
 		Role:  LLMMessageRoleAssistant,
-		Parts: []LLMPart{part},
+		Parts: []LLMPart{{Thinking: &thinking}},
+	}
+}
+
+// newLLMMessageFromOpaqueEvent: the current agent's opaque block is given back
+// as it came; another's means nothing to its model, which gets nothing.
+func newLLMMessageFromOpaqueEvent(currentAgentSource EventSource, e Event) LLMMessage {
+	if e.Source != currentAgentSource {
+		return LLMMessage{Role: LLMMessageRoleUser, Parts: []LLMPart{}}
+	}
+
+	return LLMMessage{
+		Role:  LLMMessageRoleAssistant,
+		Parts: []LLMPart{{Opaque: e.Payload}},
 	}
 }
 
@@ -340,41 +345,33 @@ func externalTextPayload(e Event) string {
 }
 
 // NewEventsFromLLMMessage creates the events a message of the model of the
-// current agent is, in its session: its thinking as thoughts, then its text,
-// then its tool calls as action requests (of the calls' IDs). Its text is a
-// message; with tool calls, it is a thought (text with tool calls is what the
-// model thinks), left out when empty. The mirror of NewLLMMessageFromEvent.
+// current agent is, in its session: its thinking as thoughts and its opaque
+// blocks as opaque events, then its text as a message, then its tool calls as
+// action requests (of the calls' IDs). With tool calls, an empty text is left
+// out. The mirror of NewLLMMessageFromEvent.
 func NewEventsFromLLMMessage(currentAgentSource EventSource, m LLMMessage) []Event {
 	events := newThoughtEventsFromLLMMessage(currentAgentSource, m)
 	requests := newActionRequestEventsFromLLMMessage(currentAgentSource, m)
-	if len(requests) == 0 {
-		return append(events, newMessageEventFromLLMMessage(currentAgentSource, m))
-	}
-
-	thought := newMessageEventFromLLMMessage(currentAgentSource, m)
-	if len(thought.Payload) > 0 {
-		thought.Type = EventTypeThought
-		events = append(events, thought)
+	message := newMessageEventFromLLMMessage(currentAgentSource, m)
+	if len(requests) == 0 || len(message.Payload) > 0 {
+		events = append(events, message)
 	}
 	return append(events, requests...)
 }
 
-// newThoughtEventsFromLLMMessage: the message's thinking, signed or not, is
-// its thoughts, kept whole.
+// newThoughtEventsFromLLMMessage: the message's thinking and opaque blocks
+// are its thoughts and opaque events, kept whole, in their order.
 func newThoughtEventsFromLLMMessage(currentAgentSource EventSource, m LLMMessage) []Event {
-	var thoughts []Event
+	var events []Event
 	for _, part := range m.Parts {
-		chunk := LLMChunk{
-			Thinking:         part.Thinking,
-			Signature:        part.Signature,
-			RedactedThinking: part.RedactedThinking,
-			Opaque:           part.Opaque,
+		if part.Thinking != nil && *part.Thinking != (LLMThinking{}) {
+			events = append(events, NewThoughtEvent(currentAgentSource, *part.Thinking))
 		}
-		if chunk.isThinking() {
-			thoughts = append(thoughts, NewThoughtEvent(currentAgentSource, chunk))
+		if len(part.Opaque) > 0 {
+			events = append(events, NewOpaqueEvent(currentAgentSource, part.Opaque))
 		}
 	}
-	return thoughts
+	return events
 }
 
 // newMessageEventFromLLMMessage: the message's text is a message, of the

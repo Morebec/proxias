@@ -34,7 +34,7 @@ func TestLLMComplete(t *testing.T) {
 				{Role: proxias.LLMMessageRoleUser, Parts: []proxias.LLMPart{{Text: "hello"}}},
 			}},
 			then: []proxias.LLMChunk{
-				{Thinking: "The user greets me."},
+				{Thinking: &proxias.LLMThinking{Text: "The user greets me."}},
 				{Text: "Hi."},
 				{StopReason: proxias.StopReasonEndTurn},
 			},
@@ -151,9 +151,9 @@ func TestLLMComplete(t *testing.T) {
 			when: proxias.LLMRequest{Messages: []proxias.LLMMessage{
 				{Role: proxias.LLMMessageRoleUser, Parts: []proxias.LLMPart{{Text: "hello"}}},
 				{Role: proxias.LLMMessageRoleAssistant, Parts: []proxias.LLMPart{
-					{Thinking: "The user greets me."},
-					{Thinking: "Claude's thinking.", Signature: "sig1"},
-					{RedactedThinking: "secret"},
+					{Thinking: &proxias.LLMThinking{Text: "The user greets me."}},
+					{Thinking: &proxias.LLMThinking{Text: "Claude's thinking.", Signature: "sig1"}},
+					{Thinking: &proxias.LLMThinking{Redacted: "secret"}},
 					{Text: "Hi."},
 				}},
 				{Role: proxias.LLMMessageRoleUser, Parts: []proxias.LLMPart{{Text: "again"}}},
@@ -307,7 +307,7 @@ func TestLLMComplete(t *testing.T) {
 				{
 					Role: proxias.LLMMessageRoleAssistant,
 					Parts: []proxias.LLMPart{
-						{Thinking: "An email.", Signature: "sig"},
+						{Thinking: &proxias.LLMThinking{Text: "An email.", Signature: "sig"}},
 						{Text: "Sending."},
 						{
 							ToolCall: &proxias.LLMToolCall{

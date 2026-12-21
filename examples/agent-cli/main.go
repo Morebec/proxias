@@ -340,8 +340,8 @@ func main() {
 			fmt.Fprintln(os.Stderr, err)
 			return
 		}
-		// The events as they come (not the chunks: a text is a thought or the
-		// reply only once its event says so).
+		// The events as they come (not the chunks: a text is the reply only
+		// once its event says so).
 		for update := range stream.Updates() {
 			if update.Err != nil {
 				fmt.Fprintln(os.Stderr, "error:", update.Err)
@@ -350,16 +350,20 @@ func main() {
 			for _, e := range update.Events {
 				switch {
 				case e.Type == proxias.EventTypeThought:
-					// The model's thinking is kept whole, as JSON: its text is
-					// what to show.
-					thought := e.Text()
-					var thinking proxias.LLMChunk
-					if json.Unmarshal(e.Payload, &thinking) == nil && thinking.Thinking != "" {
-						thought = thinking.Thinking
+					// The model's thinking is an LLMThinking, as JSON: its text is
+					// what to show. A strategy's thought (a plan, a choice) is
+					// shown as it is.
+					var thinking proxias.LLMThinking
+					_ = json.Unmarshal(e.Payload, &thinking)
+					if thinking != (proxias.LLMThinking{}) {
+						if thought := strings.TrimSpace(thinking.Text); thought != "" {
+							fmt.Printf("\033[2;3mthinking: %s\033[0m\n", thought)
+						}
+						continue
 					}
-					if thought = strings.TrimSpace(thought); thought != "" {
-						fmt.Printf("\033[2;3mthinking: %s\033[0m\n", thought)
-					}
+					fmt.Printf("\033[2m%s %s\033[0m\n", e.Type, e.Text())
+				case e.Type == proxias.EventTypeOpaque:
+					// Only the model's adapter reads it.
 				case e.Type == proxias.EventTypeActionRequest || e.Type == proxias.EventTypeActionResult:
 					fmt.Printf("\033[2m%s %s\033[0m\n", e.Type, e.Text())
 				case e.Source == agent.AsSource():

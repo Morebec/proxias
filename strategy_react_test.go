@@ -62,7 +62,7 @@ func TestReActStrategy(t *testing.T) {
 			},
 			chunks: []string{"An em"},
 			then: []string{
-				"cognition.thought agent:ada  An em",
+				"message agent:ada  An em",
 				`action.request agent:ada  {"action_id":"send_email"}`,
 				`action.result system:actions toolu_1 {"action_id":"send_email","status":"completed"}`,
 			},
@@ -83,7 +83,7 @@ func TestReActStrategy(t *testing.T) {
 			then:   []string{"message agent:ada  Hello John."},
 		},
 		{
-			name:   "GIVEN the model calls a tool THEN its text is a thought, the call is executed, and the turn ends with its result",
+			name:   "GIVEN the model calls a tool THEN its text is a message, the call is executed, and the turn ends with its result",
 			status: http.StatusOK,
 			claude: `[{"type":"text","text":"An email."},{"type":"tool_use","id":"toolu_1","name":"send_email","input":{"to":"joe"}}]`,
 			actions: map[string]proxias.SimpleAction{
@@ -102,7 +102,7 @@ func TestReActStrategy(t *testing.T) {
 			},
 			chunks: []string{"An email."},
 			then: []string{
-				"cognition.thought agent:ada  An email.",
+				"message agent:ada  An email.",
 				`action.request agent:ada  {"action_id":"send_email","params":{"to":"joe"}}`,
 				`action.result system:actions toolu_1 {"action_id":"send_email","status":"completed","data":{"to":"joe"}}`,
 			},
@@ -125,7 +125,7 @@ func TestReActStrategy(t *testing.T) {
 				},
 			},
 			then: []string{
-				`cognition.thought agent:ada  {"Text":"","ToolCall":null,"Thinking":"An email to joe.","Signature":"sig1","RedactedThinking":""}`,
+				`cognition.thought agent:ada  {"Text":"An email to joe.","Signature":"sig1"}`,
 				`action.request agent:ada  {"action_id":"send_email","params":{"to":"joe"}}`,
 				`action.result system:actions toolu_1 {"action_id":"send_email","status":"completed"}`,
 			},
@@ -361,7 +361,7 @@ func TestReActStrategyRequest(t *testing.T) {
 					Type:   proxias.EventTypeThought,
 					Source: proxias.NewAgentSource("ada"),
 					Payload: []byte(
-						`{"Thinking":"An email to joe.","Signature":"sig1"}`,
+						`{"Text":"An email to joe.","Signature":"sig1"}`,
 					),
 				},
 				{
@@ -507,7 +507,7 @@ func TestReActStrategyStreamsThinking(t *testing.T) {
 	llm := chunkedLLM{
 		{ThinkingDelta: "The user "},
 		{ThinkingDelta: "greets."},
-		{Thinking: "The user greets.", Signature: "sig1"},
+		{Thinking: &proxias.LLMThinking{Text: "The user greets.", Signature: "sig1"}},
 		{Text: "Hello John."},
 		{StopReason: proxias.StopReasonEndTurn},
 	}
@@ -541,7 +541,7 @@ func TestReActStrategyStreamsThinking(t *testing.T) {
 	assert.False(t, chunks[2].Thinking, "a piece of the text")
 	assert.Equal(t, chunks[0].EventID, chunks[2].EventID, "the pieces of the same answer")
 	assert.Equal(t, []string{
-		`cognition.thought {"Text":"","ToolCall":null,"Thinking":"The user greets.","Signature":"sig1","RedactedThinking":""}`,
+		`cognition.thought {"Text":"The user greets.","Signature":"sig1"}`,
 		"message Hello John.",
 	}, events)
 }
