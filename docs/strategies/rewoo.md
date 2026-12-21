@@ -28,7 +28,7 @@ without asking the model again, and the model then writes the answer from what t
 - `cognition.thought`: the plan, as its JSON, when it has steps.
 - `action.request`: one per step run, its `CausationID` the plan's.
 - `action.result`: one per request, from `system:actions`, its `CausationID` the request's.
-- `cognition.thought`: the model's thinking during the answer, kept whole.
+- `llm.thinking` and `llm.opaque`: the model's thinking and opaque blocks during the answer, kept whole.
 - `message`: the answer.
 
 ## Usage
