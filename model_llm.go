@@ -77,11 +77,12 @@ type LLMMessage struct {
 	Parts []LLMPart
 }
 
-// LLMPart is a part of a message: text, a tool call, a tool's result, the
-// model's thinking, or an opaque block. Thinking, RedactedThinking and Opaque
+// LLMPart is a part of a message: text, a file, a tool call, a tool's result,
+// the model's thinking, or an opaque block. Thinking, RedactedThinking and Opaque
 // are given back to the model exactly as it gave them.
 type LLMPart struct {
 	Text       string
+	File       *File
 	ToolCall   *LLMToolCall
 	ToolResult *LLMToolResult
 	// Thinking is the reasoning a model writes before it answers, in plain
@@ -113,6 +114,8 @@ type LLMToolCall struct {
 type LLMToolResult struct {
 	CallID  string
 	Content string
+	// Files is the files the action gives the model to read, after Content.
+	Files []File
 }
 
 // LLMChunk is a piece of what an LLM streams: a piece of text, a piece of
@@ -257,6 +260,7 @@ func newLLMMessageFromActionResultEvent(e Event) LLMMessage {
 				ToolResult: &LLMToolResult{
 					CallID:  string(e.CausationID),
 					Content: e.Text(),
+					Files:   e.Files,
 				},
 			},
 		},
@@ -287,19 +291,25 @@ func newLLMMessageFromMessageEvent(currentAgentSource EventSource, e Event) LLMM
 
 	if e.HasSourceType(EventSourceTypeUser) {
 		return LLMMessage{
-			Role: LLMMessageRoleUser,
-			Parts: []LLMPart{
-				{Text: e.Text()},
-			},
+			Role:  LLMMessageRoleUser,
+			Parts: addFilesToParts([]LLMPart{{Text: e.Text()}}, e.Files),
 		}
 	}
 
 	return LLMMessage{
-		Role: LLMMessageRoleUser,
-		Parts: []LLMPart{
-			{Text: externalTextPayload(e)},
-		},
+		Role:  LLMMessageRoleUser,
+		Parts: addFilesToParts([]LLMPart{{Text: externalTextPayload(e)}}, e.Files),
 	}
+}
+
+// addFilesToParts returns the parts followed by one part per file. Only the
+// messages the model reads as the user's (a user's or another agent's) hold
+// files: models read files only from the user.
+func addFilesToParts(parts []LLMPart, files []File) []LLMPart {
+	for i := range files {
+		parts = append(parts, LLMPart{File: &files[i]})
+	}
+	return parts
 }
 
 // newLLMMessageFromUnknownEvent: an event of another type (a system's
