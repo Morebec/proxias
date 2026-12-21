@@ -160,6 +160,8 @@ func NewLLMMessageFromEvent(currentAgentSource EventSource, e Event) LLMMessage 
 		return newLLMMessageFromActionResultEvent(e)
 	case EventTypeThought:
 		return newLLMMessageFromThoughtEvent(currentAgentSource, e)
+	case EventTypeThinking:
+		return newLLMMessageFromThinkingEvent(currentAgentSource, e)
 	case EventTypeOpaque:
 		return newLLMMessageFromOpaqueEvent(currentAgentSource, e)
 	case EventTypeMessage:
@@ -209,10 +211,8 @@ func newLLMMessageFromActionRequestEvent(currentAgentSource EventSource, e Event
 	}
 }
 
-// newLLMMessageFromThoughtEvent: the current agent's signed thinking is given back
-// as
-// it came, its other thoughts are its text; another's thought is the user's
-// text, tagged.
+// newLLMMessageFromThoughtEvent: the current agent's thought is its text;
+// another's thought is the user's text, tagged.
 func newLLMMessageFromThoughtEvent(currentAgentSource EventSource, e Event) LLMMessage {
 	if e.Source != currentAgentSource {
 		return LLMMessage{
@@ -223,15 +223,20 @@ func newLLMMessageFromThoughtEvent(currentAgentSource EventSource, e Event) LLMM
 		}
 	}
 
+	return LLMMessage{
+		Role: LLMMessageRoleAssistant,
+		Parts: []LLMPart{
+			{Text: e.Text()},
+		},
+	}
+}
+
+// newLLMMessageFromThinkingEvent: the current agent's thinking is given back
+// as it came; another's means nothing to its model, which gets nothing.
+func newLLMMessageFromThinkingEvent(currentAgentSource EventSource, e Event) LLMMessage {
 	var thinking LLMThinking
-	err := json.Unmarshal(e.Payload, &thinking)
-	if err != nil || thinking == (LLMThinking{}) {
-		return LLMMessage{
-			Role: LLMMessageRoleAssistant,
-			Parts: []LLMPart{
-				{Text: e.Text()},
-			},
-		}
+	if e.Source != currentAgentSource || json.Unmarshal(e.Payload, &thinking) != nil {
+		return LLMMessage{Role: LLMMessageRoleUser, Parts: []LLMPart{}}
 	}
 
 	return LLMMessage{
@@ -336,13 +341,13 @@ func externalTextPayload(e Event) string {
 }
 
 // NewEventsFromLLMMessage creates the events a message of the model of the
-// current agent is, in its session: its thinking as thoughts and its opaque
-// blocks as opaque events, then its text,
+// current agent is, in its session: its thinking as thinking events and its
+// opaque blocks as opaque events, then its text,
 // then its tool calls as action requests (of the calls' IDs). Its text is a
 // message; with tool calls, it is a thought (text with tool calls is what the
 // model thinks), left out when empty. The mirror of NewLLMMessageFromEvent.
 func NewEventsFromLLMMessage(currentAgentSource EventSource, m LLMMessage) []Event {
-	events := newThoughtEventsFromLLMMessage(currentAgentSource, m)
+	events := newThinkingEventsFromLLMMessage(currentAgentSource, m)
 	requests := newActionRequestEventsFromLLMMessage(currentAgentSource, m)
 	if len(requests) == 0 {
 		return append(events, newMessageEventFromLLMMessage(currentAgentSource, m))
@@ -356,13 +361,13 @@ func NewEventsFromLLMMessage(currentAgentSource EventSource, m LLMMessage) []Eve
 	return append(events, requests...)
 }
 
-// newThoughtEventsFromLLMMessage: the message's thinking and opaque blocks
-// are its thoughts and opaque events, kept whole, in their order.
-func newThoughtEventsFromLLMMessage(currentAgentSource EventSource, m LLMMessage) []Event {
+// newThinkingEventsFromLLMMessage: the message's thinking and opaque blocks
+// are its thinking and opaque events, kept whole, in their order.
+func newThinkingEventsFromLLMMessage(currentAgentSource EventSource, m LLMMessage) []Event {
 	var events []Event
 	for _, part := range m.Parts {
 		if part.Thinking != nil {
-			events = append(events, NewThoughtEvent(currentAgentSource, *part.Thinking))
+			events = append(events, NewThinkingEvent(currentAgentSource, *part.Thinking))
 		}
 		if len(part.Opaque) > 0 {
 			events = append(events, NewOpaqueEvent(currentAgentSource, part.Opaque))

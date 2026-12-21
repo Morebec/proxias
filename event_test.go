@@ -157,13 +157,13 @@ func TestNewActionEvents(t *testing.T) {
 			err: "send_email",
 		},
 		{
-			name: "GIVEN thinking THEN it is the thought event of the source, its thinking whole",
+			name: "GIVEN thinking THEN it is the thinking event of the source, its thinking whole",
 			when: func() (proxias.Event, error) {
 				thinking := proxias.LLMThinking{Text: "The user greets me.", Signature: "sig"}
-				return proxias.NewThoughtEvent(proxias.NewAgentSource("ada"), thinking), nil
+				return proxias.NewThinkingEvent(proxias.NewAgentSource("ada"), thinking), nil
 			},
 			then: []string{
-				"cognition.thought",
+				"llm.thinking",
 				"agent:ada",
 				`{"Text":"The user greets me.","Signature":"sig"}`,
 			},

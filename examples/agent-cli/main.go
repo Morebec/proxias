@@ -349,12 +349,13 @@ func main() {
 			}
 			for _, e := range update.Events {
 				switch {
-				case e.Type == proxias.EventTypeThought:
+				case e.Type == proxias.EventTypeThought || e.Type == proxias.EventTypeThinking:
 					// The model's thinking is kept whole, as JSON: its text is
 					// what to show.
 					thought := e.Text()
 					var thinking proxias.LLMThinking
-					if json.Unmarshal(e.Payload, &thinking) == nil && thinking.Text != "" {
+					if e.Type == proxias.EventTypeThinking {
+						_ = json.Unmarshal(e.Payload, &thinking) // made by NewThinkingEvent
 						thought = thinking.Text
 					}
 					if thought = strings.TrimSpace(thought); thought != "" {
