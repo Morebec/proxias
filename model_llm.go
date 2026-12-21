@@ -209,11 +209,17 @@ func newLLMMessageFromActionRequestEvent(currentAgentSource EventSource, e Event
 	}
 }
 
-// newLLMMessageFromThoughtEvent: the current agent's thinking is given back
-// as it came; another's means nothing to its model, which gets nothing.
+// newLLMMessageFromThoughtEvent: the model's thinking is given back to the
+// current agent as it came, and means nothing to another's model, which gets
+// nothing. A strategy's thought (a plan, a choice) is the agent's own words,
+// read like any other event's.
 func newLLMMessageFromThoughtEvent(currentAgentSource EventSource, e Event) LLMMessage {
 	var thinking LLMThinking
-	if e.Source != currentAgentSource || json.Unmarshal(e.Payload, &thinking) != nil {
+	err := json.Unmarshal(e.Payload, &thinking)
+	if err != nil || thinking == (LLMThinking{}) {
+		return newLLMMessageFromUnknownEvent(currentAgentSource, e)
+	}
+	if e.Source != currentAgentSource {
 		return LLMMessage{Role: LLMMessageRoleUser, Parts: []LLMPart{}}
 	}
 

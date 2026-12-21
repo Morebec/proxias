@@ -19,17 +19,11 @@ const (
 	// EventTypeMessage represents a message sent by a given source.
 	EventTypeMessage EventType = "message"
 
-	// EventTypeThought is a model's thinking (see LLMThinking), kept whole to be
-	// given back as it came. Its payload is an LLMThinking, as JSON.
+	// EventTypeThought is a thought of an agent, not shown as a reply: the
+	// model's thinking, its payload an LLMThinking as JSON (NewThoughtEvent),
+	// kept whole to be given back as it came, or a strategy's thought (a plan,
+	// a choice), its payload the strategy's own.
 	EventTypeThought EventType = "cognition.thought"
-
-	// EventTypePlan is the plan of a planning strategy (ReWOO,
-	// ObservePlanExecute). Its payload is the plan, as JSON.
-	EventTypePlan EventType = "cognition.plan"
-
-	// EventTypeStrategyChoice is the strategy the Adaptive strategy chose for
-	// a task. Its payload is the choice, as JSON.
-	EventTypeStrategyChoice EventType = "cognition.strategy_choice"
 
 	// EventTypeOpaque is a block of a model's answer that only the adapter
 	// that made it reads (see LLMPart.Opaque). Its payload is the block.

@@ -83,9 +83,9 @@ func TestNewLLMMessage(t *testing.T) {
 			},
 		},
 		{
-			name: "GIVEN the agent's plan THEN it is the assistant's text",
+			name: "GIVEN the agent's plan, a strategy's thought THEN it is the assistant's text",
 			given: proxias.Event{
-				Type:    proxias.EventTypePlan,
+				Type:    proxias.EventTypeThought,
 				Source:  proxias.NewAgentSource("ada"),
 				Payload: []byte(`{"steps":[]}`),
 			},
@@ -109,7 +109,7 @@ func TestNewLLMMessage(t *testing.T) {
 			},
 		},
 		{
-			name: "GIVEN another agent's thought THEN nothing: its thinking means nothing to this model",
+			name: "GIVEN another agent's thinking THEN nothing: it means nothing to this model",
 			given: proxias.Event{
 				Type:    proxias.EventTypeThought,
 				Source:  proxias.NewAgentSource("bob"),
@@ -118,6 +118,20 @@ func TestNewLLMMessage(t *testing.T) {
 			then: proxias.LLMMessage{
 				Role:  proxias.LLMMessageRoleUser,
 				Parts: []proxias.LLMPart{},
+			},
+		},
+		{
+			name: "GIVEN another agent's plan THEN it is the user's text, tagged",
+			given: proxias.Event{
+				Type:    proxias.EventTypeThought,
+				Source:  proxias.NewAgentSource("bob"),
+				Payload: []byte(`{"steps":[]}`),
+			},
+			then: proxias.LLMMessage{
+				Role: proxias.LLMMessageRoleUser,
+				Parts: []proxias.LLMPart{
+					{Text: `[cognition.thought from agent:bob] {"steps":[]}`},
+				},
 			},
 		},
 		{

@@ -25,7 +25,7 @@ without asking the model again, and the model then writes the answer from what t
 
 ## Events
 
-- `cognition.plan`: the plan, as its JSON, when it has steps.
+- `cognition.thought`: the plan, as its JSON, when it has steps.
 - `action.request`: one per step run, its `CausationID` the plan's.
 - `action.result`: one per request, from `system:actions`, its `CausationID` the request's.
 - `cognition.thought` and `llm.opaque`: the model's thinking and opaque blocks during the answer, kept whole.

@@ -94,7 +94,7 @@ func sourceColor(s proxias.EventSource) string {
 
 func typeColor(e proxias.Event) string {
 	switch e.Type {
-	case proxias.EventTypeThought, proxias.EventTypePlan, proxias.EventTypeStrategyChoice:
+	case proxias.EventTypeThought:
 		return dim
 	case proxias.EventTypeActionRequest:
 		return magenta
@@ -111,7 +111,7 @@ func typeColor(e proxias.Event) string {
 
 func textColor(e proxias.Event) string {
 	switch e.Type {
-	case proxias.EventTypeThought, proxias.EventTypePlan, proxias.EventTypeStrategyChoice:
+	case proxias.EventTypeThought:
 		return dim + italic
 	default:
 		return typeColor(e)

@@ -350,17 +350,21 @@ func main() {
 			for _, e := range update.Events {
 				switch {
 				case e.Type == proxias.EventTypeThought:
-					// The model's thinking is kept whole, as JSON: its text is
-					// what to show.
+					// The model's thinking is an LLMThinking, as JSON: its text is
+					// what to show. A strategy's thought (a plan, a choice) is
+					// shown as it is.
 					var thinking proxias.LLMThinking
-					_ = json.Unmarshal(e.Payload, &thinking) // made by NewThoughtEvent
-					if thought := strings.TrimSpace(thinking.Text); thought != "" {
-						fmt.Printf("\033[2;3mthinking: %s\033[0m\n", thought)
+					_ = json.Unmarshal(e.Payload, &thinking)
+					if thinking != (proxias.LLMThinking{}) {
+						if thought := strings.TrimSpace(thinking.Text); thought != "" {
+							fmt.Printf("\033[2;3mthinking: %s\033[0m\n", thought)
+						}
+						continue
 					}
+					fmt.Printf("\033[2m%s %s\033[0m\n", e.Type, e.Text())
 				case e.Type == proxias.EventTypeOpaque:
 					// Only the model's adapter reads it.
-				case e.Type == proxias.EventTypeActionRequest || e.Type == proxias.EventTypeActionResult ||
-					e.Type == proxias.EventTypePlan || e.Type == proxias.EventTypeStrategyChoice:
+				case e.Type == proxias.EventTypeActionRequest || e.Type == proxias.EventTypeActionResult:
 					fmt.Printf("\033[2m%s %s\033[0m\n", e.Type, e.Text())
 				case e.Source == agent.AsSource():
 					if text := strings.TrimSpace(e.Text()); text != "" {
