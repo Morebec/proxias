@@ -2,6 +2,7 @@ package proxias_test
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"iter"
 	"testing"
@@ -312,10 +313,15 @@ func TestLLMStrategySelector(t *testing.T) {
 type choosingSystem1 struct {
 	choice proxias.System1ChoiceAnswer
 	asked  *proxias.System1Question
+	// state, when set, records the state it is given.
+	state *string
 }
 
-func (m choosingSystem1) AnswerChoice(_ context.Context, _ string, q proxias.System1Question) (proxias.System1ChoiceAnswer, error) {
+func (m choosingSystem1) AnswerChoice(_ context.Context, state string, q proxias.System1Question) (proxias.System1ChoiceAnswer, error) {
 	*m.asked = q
+	if m.state != nil {
+		*m.state = state
+	}
 	return m.choice, nil
 }
 
@@ -402,4 +408,30 @@ func TestSystem1StrategySelector(t *testing.T) {
 			assert.Equal(t, proxias.DefaultSystem1StrategyChoiceInstructions, asked.Instructions)
 		})
 	}
+}
+
+func TestSystem1StrategySelectorSelectNamesFilesInsteadOfTheirContent(t *testing.T) {
+	// Given
+	var asked proxias.System1Question
+	var state string
+	selector := proxias.System1StrategySelector{
+		System1: choosingSystem1{
+			choice: proxias.System1ChoiceAnswer{Choice: "react", Confidence: 0.9},
+			asked:  &asked,
+			state:  &state,
+		},
+	}
+	photo := proxias.File{Name: "photo.png", MediaType: "image/png", Content: []byte("PNG-CONTENT")}
+	inv := proxias.Invocation{
+		Agent:   proxias.Agent{ID: "ada"},
+		Session: proxias.NewSession(proxias.NewMessageEvent(proxias.NewUserSource("john"), "Look.", photo)),
+	}
+
+	// When
+	_, err := selector.Select(context.Background(), inv, []proxias.StrategyCandidate{{Name: "react"}})
+
+	// Then
+	require.NoError(t, err)
+	assert.Contains(t, state, "[file photo.png, image/png]")
+	assert.NotContains(t, state, base64.StdEncoding.EncodeToString(photo.Content))
 }
