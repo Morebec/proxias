@@ -26,7 +26,9 @@ const (
 	EventTypeThought EventType = "cognition.thought"
 
 	// EventTypeOpaque is a block of a model's answer that only the adapter
-	// that made it reads (see LLMPart.Opaque). Its payload is the block.
+	// that made it reads (see LLMPart.Opaque). Its payload is the block. It
+	// exists because some vendors expect such blocks back, unchanged, in the
+	// rest of a tool loop.
 	EventTypeOpaque EventType = "llm.opaque"
 
 	// EventTypeActionRequest is an action the agent asks its execution layer

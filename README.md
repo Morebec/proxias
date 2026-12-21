@@ -74,6 +74,12 @@ func main() {
   what wraps each of its turns (`Middleware`). It holds no session: one agent serves any number of them.
 - **Session and events:** a session is the immutable trace of an agent's experience, a list of `Event`s: messages from
   people, agents and systems, thoughts, action requests and their results, anything the app appends. The app keeps it.
+  When the agent reads it back, everything it wrote is the model's own (role assistant). Two event types exist only
+  because some vendors require them in a tool loop:
+  - `cognition.thought`: a thought of the agent. The model's thinking is kept whole (`LLMThinking`): some vendors sign
+    it (`Signature`) or send it encrypted (`Redacted`), and refuse it back, or drop it, unless it is unchanged.
+  - `llm.opaque`: a block of the model's answer that only its adapter reads (Claude's tool search, say), kept to be
+    given back exactly as it came, which the vendor expects.
 - **Invoke, Loop, Watch:** `Invoke` takes one turn; `Loop` takes turns until the strategy says the agent is done
   (`StopReasonEndTurn`) or it took `DefaultMaxTurns` (`StopReasonMaxTurns`, not an error); `Watch` loops on each event of
   a channel. Each returns a `SessionStream`: the updates as they come (whole events, chunks of text), and the session.
