@@ -41,7 +41,7 @@ func TestObservePlanExecuteStrategy(t *testing.T) {
 				},
 			},
 			then: []string{
-				`cognition.thought agent:ada {"steps":[{"action":"find_customer","input":{"name":"Globex"}},{"action":"send_email","input":{"to":"?"}}]}`,
+				`cognition.plan agent:ada {"steps":[{"action":"find_customer","input":{"name":"Globex"}},{"action":"send_email","input":{"to":"?"}}]}`,
 			},
 			ran:   map[string]map[string]any{},
 			calls: 1,
@@ -62,7 +62,7 @@ func TestObservePlanExecuteStrategy(t *testing.T) {
 			},
 			given: []proxias.Event{
 				proxias.NewEvent(
-					proxias.EventTypeThought,
+					proxias.EventTypePlan,
 					proxias.NewAgentSource("ada"),
 					[]byte(`{"steps":[{"action":"find_customer","input":{"name":"Globex"}},{"action":"send_email"}]}`),
 				),
@@ -90,14 +90,14 @@ func TestObservePlanExecuteStrategy(t *testing.T) {
 			},
 			given: []proxias.Event{
 				proxias.NewEvent(
-					proxias.EventTypeThought,
+					proxias.EventTypePlan,
 					proxias.NewAgentSource("ada"),
 					[]byte(`{"steps":[{"action":"send_email","input":{"to":"joe@globex.com"}}]}`),
 				),
 				proxias.NewMessageEvent(proxias.NewSystemSource("clock"), "It is noon."),
 			},
 			then: []string{
-				`cognition.thought agent:ada {"steps":[{"action":"send_email","input":{"to":"joe@globex.com"}}]}`,
+				`cognition.plan agent:ada {"steps":[{"action":"send_email","input":{"to":"joe@globex.com"}}]}`,
 			},
 			ran:   map[string]map[string]any{},
 			calls: 1,
@@ -161,7 +161,7 @@ func TestObservePlanExecuteStrategy(t *testing.T) {
 				),
 			},
 			then: []string{
-				`cognition.thought agent:ada {"steps":[{"action":"send_email","input":{"to":"joe@globex.com"}}]}`,
+				`cognition.plan agent:ada {"steps":[{"action":"send_email","input":{"to":"joe@globex.com"}}]}`,
 			},
 			ran:   map[string]map[string]any{},
 			calls: 1,
@@ -357,10 +357,10 @@ func TestObservePlanExecuteStrategyLoop(t *testing.T) {
 		t,
 		[]string{
 			"message Email Globex.",
-			`cognition.thought {"steps":[{"action":"find_customer","input":{"name":"Globex"}},{"action":"send_email"}]}`,
+			`cognition.plan {"steps":[{"action":"find_customer","input":{"name":"Globex"}},{"action":"send_email"}]}`,
 			`action.request {"action_id":"find_customer","params":{"name":"Globex"}}`,
 			`action.result {"action_id":"find_customer","status":"completed","data":{"email":"joe@globex.com"}}`,
-			`cognition.thought {"steps":[{"action":"send_email","input":{"to":"joe@globex.com"}}]}`,
+			`cognition.plan {"steps":[{"action":"send_email","input":{"to":"joe@globex.com"}}]}`,
 			`action.request {"action_id":"send_email","params":{"to":"joe@globex.com"}}`,
 			`action.result {"action_id":"send_email","status":"completed"}`,
 			"message I emailed joe@globex.com.",

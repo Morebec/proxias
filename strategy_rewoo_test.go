@@ -86,7 +86,7 @@ func TestReWOOStrategy(t *testing.T) {
 				},
 			},
 			then: []string{
-				`cognition.thought agent:ada {"steps":[{"id":"E1","action":"find_customer","input":{"name":"Globex"}},{"id":"E2","action":"send_email","input":{"body":"Hello","to":"#E1.email"}}]}`,
+				`cognition.plan agent:ada {"steps":[{"id":"E1","action":"find_customer","input":{"name":"Globex"}},{"id":"E2","action":"send_email","input":{"body":"Hello","to":"#E1.email"}}]}`,
 				`action.request agent:ada {"action_id":"find_customer","params":{"name":"Globex"}}`,
 				`action.result system:actions {"action_id":"find_customer","status":"completed","data":{"email":"joe@globex.com"}}`,
 				`action.request agent:ada {"action_id":"send_email","params":{"body":"Hello","to":"joe@globex.com"}}`,
@@ -129,7 +129,7 @@ func TestReWOOStrategy(t *testing.T) {
 				},
 			},
 			then: []string{
-				`cognition.thought agent:ada {"steps":[{"id":"E1","action":"find_customer","input":{"name":"Initech"}},{"id":"E2","action":"send_email","input":{"to":"#E1.email"}}]}`,
+				`cognition.plan agent:ada {"steps":[{"id":"E1","action":"find_customer","input":{"name":"Initech"}},{"id":"E2","action":"send_email","input":{"to":"#E1.email"}}]}`,
 				`action.request agent:ada {"action_id":"find_customer","params":{"name":"Initech"}}`,
 				`action.result system:actions {"action_id":"find_customer","status":"failed","data":{"error":"not found"}}`,
 				"message agent:ada I could not find Initech.",

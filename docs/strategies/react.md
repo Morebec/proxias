@@ -14,9 +14,9 @@ When the model calls no tool, its answer is the reply, and the turn ends with th
 
 ## Events
 
-- `llm.thinking`: the model's thinking, kept whole to be given back as it came.
+- `cognition.thought`: the model's thinking, kept whole to be given back as it came.
 - `llm.opaque`: a block of the model's answer only its adapter reads, kept whole to be given back as it came.
-- `cognition.thought`: the model's text, when it comes with tool calls.
+- `message`: the model's text, also when it comes with tool calls.
 - `action.request`: one per tool call, of the call's ID.
 - `action.result`: one per request, from `system:actions`, its `CausationID` the request's.
 - `message`: the reply, when the model calls no tool.

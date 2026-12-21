@@ -90,7 +90,7 @@ func (s AdaptiveCognitiveStrategy) recordedStrategy(inv Invocation) string {
 			return "" // an outside event: a new task
 		}
 
-		if e.Type != EventTypeThought {
+		if e.Type != EventTypeStrategyChoice {
 			continue
 		}
 		var choice adaptiveChoice
@@ -123,7 +123,7 @@ func (s AdaptiveCognitiveStrategy) chooseStrategy(
 	}
 
 	payload, _ := json.Marshal(adaptiveChoice{Strategy: name}) // a string marshals
-	choice := NewEvent(EventTypeThought, inv.Agent.AsSource(), payload)
+	choice := NewEvent(EventTypeStrategyChoice, inv.Agent.AsSource(), payload)
 	return name, yield(StreamUpdate{Events: []Event{choice}})
 }
 

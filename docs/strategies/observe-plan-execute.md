@@ -35,10 +35,10 @@ clock, say) begins a new task each time: add it to the turns that answer a new m
 
 ## Events
 
-- `cognition.thought`: each plan, as its JSON.
+- `cognition.plan`: each plan, as its JSON.
 - `action.request`: the step run, its `CausationID` the plan's.
 - `action.result`: from `system:actions`, its `CausationID` the request's.
-- `llm.thinking` and `llm.opaque`: the model's thinking and opaque blocks during the answer, kept whole.
+- `cognition.thought` and `llm.opaque`: the model's thinking and opaque blocks during the answer, kept whole.
 - `message`: the answer.
 
 ## Usage

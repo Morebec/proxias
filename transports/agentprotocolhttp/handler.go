@@ -189,11 +189,11 @@ func (h *handler) executeStep(w http.ResponseWriter, r *http.Request) {
 			actions++
 		}
 
-		// The output is the last text an agent said: a message, or a thought.
+		// The output is the last message an agent said.
 		if !e.HasSourceType(proxias.EventSourceTypeAgent) || e.Text() == "" {
 			continue
 		}
-		if e.Type == proxias.EventTypeMessage || e.Type == proxias.EventTypeThought {
+		if e.Type == proxias.EventTypeMessage {
 			step.Output = e.Text()
 		}
 	}

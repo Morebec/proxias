@@ -1,6 +1,7 @@
 package agentdemo
 
 import (
+	"encoding/json"
 	"regexp"
 	"strings"
 
@@ -53,10 +54,12 @@ func parseAnswer(answer string) []proxias.Event {
 		last = m[1]
 		switch {
 		case m[2] >= 0:
-			events = append(events, event(proxias.EventTypeThought, answer[m[2]:m[3]]))
+			thought := proxias.LLMThinking{Text: strings.TrimSpace(answer[m[2]:m[3]])}
+			thinking, _ := json.Marshal(thought) // strings marshal
+			events = append(events, event(proxias.EventTypeThought, string(thinking)))
 		case m[4] >= 0:
 			if residual != "" {
-				events = append(events, event(proxias.EventTypeThought, residual))
+				events = append(events, event(proxias.EventTypeMessage, residual))
 			}
 			events = append(events, event(proxias.EventTypeActionRequest, answer[m[4]:m[5]]))
 		default:

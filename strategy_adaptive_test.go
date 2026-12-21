@@ -69,7 +69,7 @@ func TestAdaptiveStrategy(t *testing.T) {
 			name:    "GIVEN a person's message THEN the selector chooses, the choice is recorded, and the turn is the chosen strategy's",
 			chooses: "rewoo",
 			then: []string{
-				`cognition.thought {"strategy":"rewoo"}`,
+				`cognition.strategy_choice {"strategy":"rewoo"}`,
 				"message rewoo",
 			},
 			selected: 1,
@@ -78,7 +78,7 @@ func TestAdaptiveStrategy(t *testing.T) {
 			name:    "GIVEN the selector chooses none THEN the task is the first candidate's, recorded as such",
 			chooses: "",
 			then: []string{
-				`cognition.thought {"strategy":"react"}`,
+				`cognition.strategy_choice {"strategy":"react"}`,
 				"message react",
 			},
 			selected: 1,
@@ -88,7 +88,7 @@ func TestAdaptiveStrategy(t *testing.T) {
 			chooses:     "",
 			defaultName: "observe-plan-execute",
 			then: []string{
-				`cognition.thought {"strategy":"observe-plan-execute"}`,
+				`cognition.strategy_choice {"strategy":"observe-plan-execute"}`,
 				"message observe-plan-execute",
 			},
 			selected: 1,
@@ -97,7 +97,7 @@ func TestAdaptiveStrategy(t *testing.T) {
 			name:    "GIVEN the selector chooses no candidate's name THEN the task is the default's",
 			chooses: "reflexion",
 			then: []string{
-				`cognition.thought {"strategy":"react"}`,
+				`cognition.strategy_choice {"strategy":"react"}`,
 				"message react",
 			},
 			selected: 1,
@@ -106,7 +106,7 @@ func TestAdaptiveStrategy(t *testing.T) {
 			name:    "GIVEN a recorded choice, then an action's result THEN the task keeps to its strategy, the selector not asked",
 			chooses: "react",
 			given: []proxias.Event{
-				proxias.NewEvent(proxias.EventTypeThought, proxias.NewAgentSource("ada"), []byte(`{"strategy":"rewoo"}`)),
+				proxias.NewEvent(proxias.EventTypeStrategyChoice, proxias.NewAgentSource("ada"), []byte(`{"strategy":"rewoo"}`)),
 				proxias.NewEvent(proxias.EventTypeActionRequest, proxias.NewAgentSource("ada"), []byte(`{"action_id":"send_email"}`)),
 				proxias.NewEvent(proxias.EventTypeActionResult, proxias.NewSystemSource("actions"), []byte(`{"status":"completed"}`)),
 			},
@@ -118,12 +118,12 @@ func TestAdaptiveStrategy(t *testing.T) {
 			name:    "GIVEN a recorded choice, then the agent's plan and a system's message THEN the message is a new task: the selector chooses again",
 			chooses: "react",
 			given: []proxias.Event{
-				proxias.NewEvent(proxias.EventTypeThought, proxias.NewAgentSource("ada"), []byte(`{"strategy":"observe-plan-execute"}`)),
-				proxias.NewEvent(proxias.EventTypeThought, proxias.NewAgentSource("ada"), []byte(`{"steps":[{"action":"send_email"}]}`)),
+				proxias.NewEvent(proxias.EventTypeStrategyChoice, proxias.NewAgentSource("ada"), []byte(`{"strategy":"observe-plan-execute"}`)),
+				proxias.NewEvent(proxias.EventTypePlan, proxias.NewAgentSource("ada"), []byte(`{"steps":[{"action":"send_email"}]}`)),
 				proxias.NewMessageEvent(proxias.NewSystemSource("clock"), "It is noon."),
 			},
 			then: []string{
-				`cognition.thought {"strategy":"react"}`,
+				`cognition.strategy_choice {"strategy":"react"}`,
 				"message react",
 			},
 			selected: 1,
@@ -132,12 +132,12 @@ func TestAdaptiveStrategy(t *testing.T) {
 			name:    "GIVEN a finished task, then a new message THEN the selector chooses again: a new task",
 			chooses: "react",
 			given: []proxias.Event{
-				proxias.NewEvent(proxias.EventTypeThought, proxias.NewAgentSource("ada"), []byte(`{"strategy":"rewoo"}`)),
+				proxias.NewEvent(proxias.EventTypeStrategyChoice, proxias.NewAgentSource("ada"), []byte(`{"strategy":"rewoo"}`)),
 				proxias.NewMessageEvent(proxias.NewAgentSource("ada"), "I emailed Globex."),
 				proxias.NewMessageEvent(proxias.NewUserSource("john"), "Thanks!"),
 			},
 			then: []string{
-				`cognition.thought {"strategy":"react"}`,
+				`cognition.strategy_choice {"strategy":"react"}`,
 				"message react",
 			},
 			selected: 1,
@@ -153,7 +153,7 @@ func TestAdaptiveStrategy(t *testing.T) {
 			chooses: "rewoo",
 			failing: "rewoo",
 			then: []string{
-				`cognition.thought {"strategy":"rewoo"}`,
+				`cognition.strategy_choice {"strategy":"rewoo"}`,
 			},
 			selected: 1,
 			err:      "rewoo failed",

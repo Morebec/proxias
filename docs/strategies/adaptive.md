@@ -36,7 +36,7 @@ session records and keep to it, without asking the selector, until the next outs
 
 ## Events
 
-- `cognition.thought`: the choice, `{"strategy":"<name>"}`, once a task.
+- `cognition.strategy_choice`: the choice, `{"strategy":"<name>"}`, once a task.
 - Then the chosen strategy's events (see [ReAct](react.md), [ReWOO](rewoo.md),
   [Observe-Plan-Execute](observe-plan-execute.md)).
 

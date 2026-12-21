@@ -18,7 +18,7 @@ func TestNewLLMMessage(t *testing.T) {
 		{
 			name: "GIVEN the agent's thinking, unsigned (an OpenAI-compatible model's) THEN it is given back as it came",
 			given: proxias.Event{
-				Type:    proxias.EventTypeThinking,
+				Type:    proxias.EventTypeThought,
 				Source:  proxias.NewAgentSource("ada"),
 				Payload: []byte(`{"Text":"The user greets me."}`),
 			},
@@ -69,7 +69,7 @@ func TestNewLLMMessage(t *testing.T) {
 		{
 			name: "GIVEN the agent's signed thinking THEN it is given back as it came",
 			given: proxias.Event{
-				Type:   proxias.EventTypeThinking,
+				Type:   proxias.EventTypeThought,
 				Source: proxias.NewAgentSource("ada"),
 				Payload: []byte(
 					`{"Text":"An email to joe.","Signature":"sig1"}`,
@@ -83,16 +83,16 @@ func TestNewLLMMessage(t *testing.T) {
 			},
 		},
 		{
-			name: "GIVEN the agent's thought in words THEN it is the assistant's text",
+			name: "GIVEN the agent's plan THEN it is the assistant's text",
 			given: proxias.Event{
-				Type:    proxias.EventTypeThought,
+				Type:    proxias.EventTypePlan,
 				Source:  proxias.NewAgentSource("ada"),
-				Payload: []byte("An email."),
+				Payload: []byte(`{"steps":[]}`),
 			},
 			then: proxias.LLMMessage{
 				Role: proxias.LLMMessageRoleAssistant,
 				Parts: []proxias.LLMPart{
-					{Text: "An email."},
+					{Text: `{"steps":[]}`},
 				},
 			},
 		},
@@ -109,17 +109,15 @@ func TestNewLLMMessage(t *testing.T) {
 			},
 		},
 		{
-			name: "GIVEN the agent's thought in JSON with a text key THEN it is the assistant's text, not thinking",
+			name: "GIVEN another agent's thought THEN nothing: its thinking means nothing to this model",
 			given: proxias.Event{
 				Type:    proxias.EventTypeThought,
-				Source:  proxias.NewAgentSource("ada"),
-				Payload: []byte(`{"text":"Sending it now."}`),
+				Source:  proxias.NewAgentSource("bob"),
+				Payload: []byte(`{"Text":"Bob thinks."}`),
 			},
 			then: proxias.LLMMessage{
-				Role: proxias.LLMMessageRoleAssistant,
-				Parts: []proxias.LLMPart{
-					{Text: `{"text":"Sending it now."}`},
-				},
+				Role:  proxias.LLMMessageRoleUser,
+				Parts: []proxias.LLMPart{},
 			},
 		},
 		{
@@ -428,13 +426,13 @@ func TestNewEventsFromLLMMessage(t *testing.T) {
 				},
 			},
 			then: []string{
-				`llm.thinking agent:ada {"Text":"The user greets me.","Signature":"sig"}`,
-				`llm.thinking agent:ada {"Redacted":"secret"}`,
+				`cognition.thought agent:ada {"Text":"The user greets me.","Signature":"sig"}`,
+				`cognition.thought agent:ada {"Redacted":"secret"}`,
 				"message agent:ada Hello John.",
 			},
 		},
 		{
-			name: "GIVEN text and tool calls THEN the text is a thought, before the requests of the calls' IDs",
+			name: "GIVEN text and tool calls THEN the text is a message, before the requests of the calls' IDs",
 			given: proxias.LLMMessage{
 				Role: proxias.LLMMessageRoleAssistant,
 				Parts: []proxias.LLMPart{
@@ -457,7 +455,7 @@ func TestNewEventsFromLLMMessage(t *testing.T) {
 				},
 			},
 			then: []string{
-				"cognition.thought agent:ada An email, and a page.",
+				"message agent:ada An email, and a page.",
 				`action.request agent:ada toolu_1 {"action_id":"send_email","params":{"to":"joe"}}`,
 				`action.request agent:ada toolu_2 {"action_id":"page_oncall"}`,
 			},
@@ -476,7 +474,7 @@ func TestNewEventsFromLLMMessage(t *testing.T) {
 			},
 		},
 		{
-			name: "GIVEN a message of an ID, with a tool call THEN its text is a thought of that ID",
+			name: "GIVEN a message of an ID, with a tool call THEN its text is a message of that ID",
 			given: proxias.LLMMessage{
 				ID:   "m1",
 				Role: proxias.LLMMessageRoleAssistant,
@@ -491,7 +489,7 @@ func TestNewEventsFromLLMMessage(t *testing.T) {
 				},
 			},
 			then: []string{
-				"cognition.thought agent:ada m1 An email.",
+				"message agent:ada m1 An email.",
 				`action.request agent:ada toolu_1 {"action_id":"send_email"}`,
 			},
 		},
@@ -513,7 +511,7 @@ func TestNewEventsFromLLMMessage(t *testing.T) {
 				},
 			},
 			then: []string{
-				`llm.thinking agent:ada {"Text":"John wants an email.","Signature":"sig"}`,
+				`cognition.thought agent:ada {"Text":"John wants an email.","Signature":"sig"}`,
 				`action.request agent:ada toolu_1 {"action_id":"send_email"}`,
 			},
 		},

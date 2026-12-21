@@ -164,7 +164,7 @@ func (s ReWOOCognitiveStrategy) work(
 
 	// The plan is the model's own words: its JSON.
 	payload, _ := json.Marshal(plan) // a plan decoded from JSON marshals
-	planEvent := NewEvent(EventTypeThought, inv.Agent.AsSource(), payload)
+	planEvent := NewEvent(EventTypePlan, inv.Agent.AsSource(), payload)
 	if !yield(StreamUpdate{Events: []Event{planEvent}}) {
 		return nil, false
 	}

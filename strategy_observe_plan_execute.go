@@ -80,7 +80,7 @@ func (s ObservePlanExecuteCognitiveStrategy) Invoke(ctx context.Context, inv Inv
 func (s ObservePlanExecuteCognitiveStrategy) lastPlan(inv Invocation) (opePlan, Event) {
 	var plan opePlan
 	lastEvent := inv.LastEvent()
-	if lastEvent.Type != EventTypeThought {
+	if lastEvent.Type != EventTypePlan {
 		return opePlan{}, Event{}
 	}
 	if lastEvent.Source != inv.Agent.AsSource() {
@@ -176,7 +176,7 @@ func (s ObservePlanExecuteCognitiveStrategy) observeAndPlan(
 	// The plan is the model's own words: its JSON. The next turn runs its
 	// first step.
 	payload, _ := json.Marshal(plan) // a plan decoded from JSON marshals
-	yield(StreamUpdate{Events: []Event{NewEvent(EventTypeThought, inv.Agent.AsSource(), payload)}})
+	yield(StreamUpdate{Events: []Event{NewEvent(EventTypePlan, inv.Agent.AsSource(), payload)}})
 }
 
 // execute has the agent run the plan's first step, the plan its cause, and

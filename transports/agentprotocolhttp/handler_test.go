@@ -50,7 +50,7 @@ func TestHandlerSteps(t *testing.T) {
 			name: "GIVEN a turn that ends on the results of its actions THEN the step is not the last, and the next step takes the next turn",
 			turns: [][]proxias.Event{
 				{
-					proxias.NewEvent(proxias.EventTypeThought, proxias.NewAgentSource("ada"), []byte("Echoing.")),
+					proxias.NewMessageEvent(proxias.NewAgentSource("ada"), "Echoing."),
 					{
 						ID:      "q",
 						Type:    proxias.EventTypeActionRequest,
