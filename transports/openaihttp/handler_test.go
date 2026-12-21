@@ -153,6 +153,81 @@ func TestHandlerChatCompletions(t *testing.T) {
 			told: []string{"user:user hello"},
 		},
 		{
+			name: "WHEN the agent writes a message with its tool calls, then its answer THEN the reply has both as paragraphs",
+			turn: []proxias.StreamUpdate{
+				{
+					Events: []proxias.Event{
+						proxias.NewEvent(
+							proxias.EventTypeMessage,
+							proxias.NewAgentSource("ada"),
+							[]byte("I will email Joe."),
+						),
+						proxias.NewEvent(
+							proxias.EventTypeMessage,
+							proxias.NewAgentSource("ada"),
+							[]byte("Done."),
+						),
+					},
+					StopReason: proxias.StopReasonEndTurn,
+				},
+			},
+			when: `{"model":"ada","messages":[{"role":"user","content":"hello"}]}`,
+			code: http.StatusOK,
+			then: `{"object":"chat.completion","model":"ada","choices":[{"index":0,"message":{"role":"assistant","content":"I will email Joe.\n\nDone."},"finish_reason":"stop"}]}`,
+			told: []string{"user:user hello"},
+		},
+		{
+			name: "WHEN stream AND two messages THEN they are sent as paragraphs",
+			turn: []proxias.StreamUpdate{
+				{
+					Chunk: &proxias.StreamChunk{
+						EventID: "p",
+						Data:    []byte("I will email Joe."),
+					},
+				},
+				{
+					Events: []proxias.Event{
+						{
+							ID:      "p",
+							Type:    proxias.EventTypeMessage,
+							Source:  proxias.NewAgentSource("ada"),
+							Payload: []byte("I will email Joe."),
+							Date:    time.Now(),
+						},
+					},
+				},
+				{
+					Chunk: &proxias.StreamChunk{
+						EventID: "r",
+						Data:    []byte("Done."),
+					},
+				},
+				{
+					Events: []proxias.Event{
+						{
+							ID:      "r",
+							Type:    proxias.EventTypeMessage,
+							Source:  proxias.NewAgentSource("ada"),
+							Payload: []byte("Done."),
+							Date:    time.Now(),
+						},
+					},
+					StopReason: proxias.StopReasonEndTurn,
+				},
+			},
+			when: `{"model":"ada","stream":true,"messages":[{"role":"user","content":"hello"}]}`,
+			code: http.StatusOK,
+			stream: []string{
+				`{"content":"","role":"assistant"}`,
+				`{"content":"I will email Joe."}`,
+				`{"content":"\n\n"}`,
+				`{"content":"Done."}`,
+				`{}`,
+				"[DONE]",
+			},
+			told: []string{"user:user hello"},
+		},
+		{
 			name: "WHEN the model is not an agent THEN it is not found",
 			when: `{"model":"gpt-4","messages":[{"role":"user","content":"hello"}]}`,
 			code: http.StatusNotFound,
