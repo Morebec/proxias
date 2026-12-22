@@ -182,11 +182,12 @@ func (m LLM) askWithDeferred(
 }
 
 // withIndex is the conversation with the index of the deferred actions after
-// its opening system messages, the instructions.
+// its first system message, who the agent is: the next ones may change at every
+// call, and OpenAI caches a request up to the first change.
 func withIndex(conversation []proxias.LLMMessage, index string) []proxias.LLMMessage {
 	instructions := 0
-	for instructions < len(conversation) && conversation[instructions].Role == proxias.LLMMessageRoleSystem {
-		instructions++
+	if len(conversation) > 0 && conversation[0].Role == proxias.LLMMessageRoleSystem {
+		instructions = 1
 	}
 	indexed := make([]proxias.LLMMessage, 0, len(conversation)+1)
 	indexed = append(indexed, conversation[:instructions]...)
