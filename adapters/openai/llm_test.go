@@ -745,6 +745,34 @@ func TestLLMCompleteDeferredActions(t *testing.T) {
 			},
 		},
 		{
+			name:  "GIVEN system messages after the first THEN they follow the actions to look up",
+			given: []string{`{"role":"assistant","content":"Hi."}`},
+			when: proxias.LLMRequest{
+				Messages: []proxias.LLMMessage{
+					{
+						Role:  proxias.LLMMessageRoleSystem,
+						Parts: []proxias.LLMPart{{Text: "You are Ada."}},
+					},
+					{
+						Role:  proxias.LLMMessageRoleSystem,
+						Parts: []proxias.LLMPart{{Text: "It is noon."}},
+					},
+					emailBob,
+				},
+				Tools: []proxias.ActionDescriptor{sendEmail},
+			},
+			then: expect{
+				chunks:   []proxias.LLMChunk{{Text: "Hi."}},
+				requests: 1,
+				messages: `[
+					{"role":"system","content":"You are Ada."},
+					{"role":"system","content":"## Actions to look up\nBefore you run one of these actions, get its parameters with describe_actions (several at once if you need them), then run it with run_action.\n- send_email: Sends an email."},
+					{"role":"system","content":"It is noon."},
+					{"role":"user","content":"email bob"}
+				]`,
+			},
+		},
+		{
 			name:  "GIVEN a described action run earlier THEN the exchange and the call are given back as the model made them",
 			given: []string{`{"role":"assistant","content":"Sent."}`},
 			when: proxias.LLMRequest{

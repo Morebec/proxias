@@ -31,8 +31,8 @@ type LLM struct {
 	model  anthropic.Model
 	// MaxTokens is the tokens an answer may take: DefaultMaxTokens by default.
 	MaxTokens int64
-	// InstructionsTTL is how long the tools and the system prompt stay
-	// cached: Claude's default (5 minutes) when empty, or
+	// InstructionsTTL is how long the tools and the first system message (who
+	// the agent is) stay cached: Claude's default (5 minutes) when empty, or
 	// anthropic.CacheControlEphemeralTTLTTL1h for instructions that every
 	// conversation shares and that a person may come back to after a pause.
 	// Unused when Uncached.
@@ -62,7 +62,7 @@ type LLM struct {
 var _ proxias.LLM = LLM{}
 
 // NewLLM returns the model of the client as an proxias.LLM: unless Uncached,
-// the tools are cached, then the system prompt, each at its own breakpoint,
+// the tools are cached, then the first system message, each at its own breakpoint,
 // and so is the conversation so far (its automatic breakpoint moves to its end
 // at every call, so the turns of a loop read it from the cache); the conversation is Claude's (tool
 // calls as tool_use blocks, their results as tool_result blocks), and the
@@ -84,6 +84,9 @@ func (m LLM) Complete(ctx context.Context, req proxias.LLMRequest) iter.Seq2[pro
 		// prompt; the API has no system turns.
 		var system []anthropic.TextBlockParam
 		instructions := 0
+		// The first of them is who the agent is, the same at every call; the
+		// next ones are what a system tells it, which may change at each.
+		fixed := 0
 		for _, message := range req.Messages {
 			if message.Role != proxias.LLMMessageRoleSystem {
 				break
@@ -95,6 +98,9 @@ func (m LLM) Complete(ctx context.Context, req proxias.LLMRequest) iter.Seq2[pro
 						anthropic.TextBlockParam{Text: part.Text},
 					)
 				}
+			}
+			if instructions == 0 {
+				fixed = len(system)
 			}
 			instructions++
 		}
@@ -112,10 +118,11 @@ func (m LLM) Complete(ctx context.Context, req proxias.LLMRequest) iter.Seq2[pro
 		var index string
 		params.Tools, index = m.mapTools(req.Tools)
 		if index != "" {
-			params.System = append(params.System, anthropic.TextBlockParam{Text: index})
+			params.System = slices.Insert(params.System, fixed, anthropic.TextBlockParam{Text: index})
+			fixed++
 		}
 		if !m.Uncached {
-			m.markCachePoints(&params)
+			m.markCachePoints(&params, fixed)
 		}
 
 		for range maxPauses {
@@ -158,17 +165,18 @@ func withAnswerSoFar(messages []anthropic.MessageParam, answer anthropic.Message
 	return append(slices.Clone(messages), answer)
 }
 
-// markCachePoints caches the tools, the system prompt and the conversation, each
-// at its own breakpoint: the tools rarely change, the system prompt now and
-// then, the conversation at every call, so a change to one does not write the
-// ones before it again. The tools and the system prompt are kept for
-// InstructionsTTL, the conversation for Claude's default.
-func (m LLM) markCachePoints(params *anthropic.MessageNewParams) {
+// markCachePoints caches the tools, the fixed blocks that open the system prompt
+// and the conversation, each at its own breakpoint: the tools rarely change, the
+// fixed blocks now and then, the conversation at every call, so a change to one
+// does not write the ones before it again. The tools and the fixed blocks are
+// kept for InstructionsTTL; the rest of the system prompt, which may change at
+// every call, is cached with the conversation, for Claude's default.
+func (m LLM) markCachePoints(params *anthropic.MessageNewParams, fixed int) {
 	instructions := anthropic.NewCacheControlEphemeralParam()
 	instructions.TTL = m.InstructionsTTL
 	markLastLoadedTool(params.Tools, instructions)
-	if len(params.System) > 0 {
-		params.System[len(params.System)-1].CacheControl = instructions
+	if fixed > 0 {
+		params.System[fixed-1].CacheControl = instructions
 	}
 	params.CacheControl = anthropic.NewCacheControlEphemeralParam()
 }

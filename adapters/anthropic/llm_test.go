@@ -282,7 +282,7 @@ func TestLLMComplete(t *testing.T) {
 				{"role":"assistant","content":[{"type":"tool_use","id":"toolu_0","name":"send_email","input":{"to":"joe"}}]},
 				{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_0","content":[{"type":"text","text":"sent"}],"is_error":false}]}
 			]`,
-			system: `[{"type":"text","text":"You are Ada."},{"type":"text","text":"Be brief.","cache_control":{"type":"ephemeral"}}]`,
+			system: `[{"type":"text","text":"You are Ada.","cache_control":{"type":"ephemeral"}},{"type":"text","text":"Be brief."}]`,
 			tools:  `[{"name":"send_email","description":"Sends an email.","input_schema":{"type":"object","properties":{"to":{"type":"string"}},"required":["to"]},"cache_control":{"type":"ephemeral"}}]`,
 		},
 		{
@@ -677,6 +677,42 @@ func TestLLMComplete(t *testing.T) {
 			]`,
 		},
 		{
+			name:   "GIVEN system messages after the first THEN they follow the actions to look up, out of the cached instructions",
+			status: http.StatusOK,
+			answer: `{"id":"m","type":"message","role":"assistant","model":"m","stop_reason":"end_turn","usage":{},"content":[]}`,
+			when: proxias.LLMRequest{
+				Messages: []proxias.LLMMessage{
+					{
+						Role:  proxias.LLMMessageRoleSystem,
+						Parts: []proxias.LLMPart{{Text: "You are Ada."}, {Text: "Be brief."}},
+					},
+					{
+						Role:  proxias.LLMMessageRoleSystem,
+						Parts: []proxias.LLMPart{{Text: "It is noon."}},
+					},
+					{
+						Role:  proxias.LLMMessageRoleUser,
+						Parts: []proxias.LLMPart{{Text: "Hi."}},
+					},
+				},
+				Tools: []proxias.ActionDescriptor{
+					{ID: "send_email", Description: "Sends an email.", Deferred: true},
+				},
+			},
+			then:     []proxias.LLMChunk{{StopReason: proxias.StopReasonEndTurn}},
+			messages: `[{"role":"user","content":[{"type":"text","text":"Hi."}]}]`,
+			system: `[
+				{"type":"text","text":"You are Ada."},
+				{"type":"text","text":"Be brief."},
+				{"type":"text","text":"## Actions to look up\nThese actions are not loaded. Before you call one, load it with tool_search_tool_regex, searching for its exact name (^name$), or for several at once (^prefix).\n- send_email: Sends an email.","cache_control":{"type":"ephemeral"}},
+				{"type":"text","text":"It is noon."}
+			]`,
+			tools: `[
+				{"type":"tool_search_tool_regex_20251119","name":"tool_search_tool_regex","cache_control":{"type":"ephemeral"}},
+				{"name":"send_email","description":"Sends an email.","input_schema":{"type":"object","properties":{}},"defer_loading":true}
+			]`,
+		},
+		{
 			name:   "GIVEN Claude searches for a tool THEN its search blocks are handed out kept whole, before its tool call",
 			status: http.StatusOK,
 			answer: `{"id":"m","type":"message","role":"assistant","model":"m","stop_reason":"tool_use","usage":{},"content":[
@@ -839,7 +875,7 @@ func TestLLMComplete(t *testing.T) {
 			assert.JSONEq(t, tt.messages, string(messages))
 			if tt.system != "" {
 				system, _ := json.Marshal(request["system"])
-				assert.JSONEq(t, tt.system, string(system), "the last system block is cached")
+				assert.JSONEq(t, tt.system, string(system), "the last block of the first system message is cached")
 			}
 			if tt.tools != "" {
 				tools, _ := json.Marshal(request["tools"])
